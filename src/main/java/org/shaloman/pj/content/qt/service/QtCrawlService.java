@@ -149,7 +149,7 @@ public class QtCrawlService {
     }
 
     /**
-     * 생명의삶(SUM) 큐티 크롤링.
+     * 매일성경(SUM) 큐티 크롤링.
      * https://sum.su.or.kr:8888/bible/today (UTF-8, HTTPS self-signed cert)
      * mainView_2: 본문 (date, title, bibleRef, hymnInfo, bibleText)
      * mainView_3: 해설 (commentary/prayer text)

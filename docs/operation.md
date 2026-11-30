@@ -170,6 +170,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: "8081"
+      TZ: Asia/Seoul
+      JAVA_TOOL_OPTIONS: -Duser.timezone=Asia/Seoul
       SPRING_DATASOURCE_URL: jdbc:mariadb://${DB_HOST:?DB_HOST를 설정하세요}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME을 설정하세요}
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?DB_USERNAME을 설정하세요}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD를 설정하세요}
@@ -354,6 +356,17 @@ sudo docker compose --env-file /opt/holylife/config/.env logs -f backend
 - 화면은 열리지만 API가 실패: Nginx의 `proxy_pass`가 `backend:8081`인지, backend 서비스가 실행 중인지 확인합니다.
 - 브라우저에서 비밀번호 오류가 표시되지만 직접 API 로그인은 됨: 브라우저 주소와 백엔드 `SecurityConfig`의 CORS 허용 origin이 정확히 같은지 확인합니다. 화면은 CORS 오류도 로그인 실패 문구로 표시할 수 있습니다.
 - 업로드 이미지가 재시작 뒤 사라짐: Compose 볼륨이 `../uploads:/opt/holylife/uploads`로 지정되었는지 확인합니다.
+
+### QT 배치 모니터링 메뉴 적용
+
+백엔드와 프론트엔드 업데이트 후, 운영 DB에 메뉴와 시스템 관리자 권한을 한 번 등록합니다.
+
+```bash
+cd /opt/holylife/backend
+mariadb -u shaloman -p holylife < dbscript/08_qt_batch_monitor.sql
+```
+
+명령이 성공하면 `SYS_ADMIN` 역할에만 **시스템 관리 > 배치 모니터링** 읽기/실행 권한이 부여됩니다. 관리자 계정에서 로그아웃한 뒤 다시 로그인하면 새 메뉴가 표시됩니다. 화면에서는 날짜별 `qt_daily` 저장 상태와 Spring Batch 실행 상태를 확인하고 생명의 삶 또는 매일성경 배치를 수동 실행할 수 있습니다. 매일성경은 현재 오늘 본문만 제공하므로 과거 날짜 재수집은 생명의 삶에 한해 가능합니다.
 
 실시간 로그는 `Ctrl+C`를 누르면 화면 출력만 종료됩니다. 컨테이너는 계속 실행됩니다.
 </details>

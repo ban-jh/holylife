@@ -6,12 +6,14 @@ server:
   port: 38081
 
 spring:
-  # H2 또는 로컬 MariaDB — 환경에 맞게 조정
+  config:
+    # 프로젝트 루트의 .env를 Spring properties 형식으로 읽음
+    import: optional:file:./.env[.properties]
   datasource:
-    url: jdbc:mariadb://133.186.134.55:3306/holylife
+    url: jdbc:mariadb://${DB_HOST}:${DB_PORT}/${DB_NAME}
     driver-class-name: org.mariadb.jdbc.Driver
-    username: holy
-    password: holy36524
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
 # Swagger — 로컬에서는 항상 활성화
 springdoc:
@@ -23,7 +25,7 @@ springdoc:
 
 # JWT — 로컬은 고정 키 사용
 jwt:
-  secret: holylife-local-dev-secret-key-for-jwt-testing-only
+  secret: ${JWT_SECRET}
   expiration: 86400000
 
 # BCrypt — 로컬은 빠른 속도를 위해 낮은 strength

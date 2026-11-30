@@ -13,11 +13,12 @@
 --   04_schema_bible.sql      — 성경 2개 (bible_versions, bible_books)
 --   05_schema_batch.sql      — Spring Batch 6 메타 6개 + 네이티브 SEQUENCE 3개
 --   06_seed_data.sql         — 초기 데이터 (관리자, 권한, 메뉴, 공통코드, 성경 버전)
+--   08_qt_batch_monitor.sql  — QT 배치 모니터 메뉴 및 SYS_ADMIN 권한 (기존 DB 1회 적용)
 --   07_indexes.sql           — 추가 인덱스 (선택 · 현재 운영 DB 미적용, 주석 상태)
 --
 -- 실행 예
 --   mysql --default-character-set=utf8mb4 -u shaloman -p holylife < 02_schema_system.sql
---   (01 → 02 → 03 → 04 → 05 → 06 → 07 순서)
+--   (01 → 02 → 03 → 04 → 05 → 06 → 08 → 07 순서; 07은 선택)
 --
 -- 참고용 단일 파일 (내용은 03/05와 동일)
 --   pbs_schema.sql    — P.B.S 5개 테이블
