@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Git repositories live under the deploy user's home; runnable artifacts live in /opt.
-readonly BACKEND_REPO="${BACKEND_REPO:-$HOME/holylife/backend}"
-readonly FRONTEND_REPO="${FRONTEND_REPO:-$HOME/holylife/frontend}"
+# Git repositories live under the deploy user's home; Docker build contexts live in /opt.
+readonly BACKEND_REPO="${BACKEND_REPO:-$HOME/backend}"
+readonly FRONTEND_REPO="${FRONTEND_REPO:-$HOME/frontend}"
 readonly BACKEND_SERVICE_DIR="${BACKEND_SERVICE_DIR:-/opt/holylife/backend}"
 readonly FRONTEND_SERVICE_DIR="${FRONTEND_SERVICE_DIR:-/opt/holylife/frontend}"
-readonly BACKEND_JAR_PATH="${BACKEND_JAR_PATH:-$BACKEND_SERVICE_DIR/holylife.jar}"
+readonly ENV_FILE="${ENV_FILE:-/opt/holylife/config/.env}"
 readonly STOP_SCRIPT="${STOP_SCRIPT:-$BACKEND_SERVICE_DIR/stop.sh}"
 readonly RUN_SCRIPT="${RUN_SCRIPT:-$BACKEND_SERVICE_DIR/run.sh}"
+readonly COMPOSE_FILE="$BACKEND_SERVICE_DIR/docker-compose.yml"
 readonly STATE_DIR="${STATE_DIR:-$HOME/.holylife-deploy-state}"
-readonly BRANCH="main"
 
 fail() {
   printf '배포 중단: %s\n' "$*" >&2
@@ -46,8 +46,7 @@ merge_dev_to_main() {
 }
 
 push_main() {
-  local repo="$1"
-  git -C "$repo" push origin main
+  git -C "$1" push origin main
 }
 
 needs_build() {
@@ -73,15 +72,49 @@ write_marker() {
   mv "${marker}.tmp" "$marker"
 }
 
-printf 'HolyLife 운영 배포를 시작합니다.\n'
+compose() {
+  sudo docker compose \
+    --project-directory "$BACKEND_SERVICE_DIR" \
+    --file "$COMPOSE_FILE" \
+    --env-file "$ENV_FILE" \
+    "$@"
+}
+
+sync_backend_source() {
+  sudo rsync -a --delete \
+    --exclude='/.git/' \
+    --exclude='/target/' \
+    --exclude='/.env*' \
+    --exclude='/run.sh' \
+    --exclude='/stop.sh' \
+    "$BACKEND_REPO/" "$BACKEND_SERVICE_DIR/"
+}
+
+sync_frontend_source() {
+  sudo rsync -a --delete \
+    --exclude='/.git/' \
+    --exclude='/node_modules/' \
+    --exclude='/dist/' \
+    --exclude='/.env' \
+    --exclude='/.env.*' \
+    --exclude='/run.sh' \
+    --exclude='/stop.sh' \
+    "$FRONTEND_REPO/" "$FRONTEND_SERVICE_DIR/"
+}
+
+printf 'HolyLife Docker 운영 배포를 시작합니다.\n'
 
 command -v git >/dev/null 2>&1 || fail 'git이 설치되어 있지 않습니다.'
 command -v sudo >/dev/null 2>&1 || fail 'sudo 명령을 찾을 수 없습니다.'
+command -v curl >/dev/null 2>&1 || fail 'curl이 설치되어 있지 않습니다.'
+command -v rsync >/dev/null 2>&1 || fail 'rsync가 설치되어 있지 않습니다. sudo apt install rsync로 설치하세요.'
+sudo docker compose version >/dev/null 2>&1 || fail 'Docker Compose 플러그인이 설치되어 있거나 실행 권한이 필요합니다.'
 
 check_repo "$BACKEND_REPO" '백엔드'
 check_repo "$FRONTEND_REPO" '프론트엔드'
 [[ -d "$BACKEND_SERVICE_DIR" ]] || fail "백엔드 서비스 경로가 없습니다: $BACKEND_SERVICE_DIR"
 [[ -d "$FRONTEND_SERVICE_DIR" ]] || fail "프론트엔드 서비스 경로가 없습니다: $FRONTEND_SERVICE_DIR"
+[[ -f "$ENV_FILE" ]] || fail "운영 환경 파일이 없습니다: $ENV_FILE"
 [[ -f "$STOP_SCRIPT" ]] || fail "종료 스크립트가 없습니다: $STOP_SCRIPT"
 [[ -f "$RUN_SCRIPT" ]] || fail "시작 스크립트가 없습니다: $RUN_SCRIPT"
 
@@ -89,7 +122,6 @@ mkdir -p "$STATE_DIR"
 readonly BACKEND_MARKER="$STATE_DIR/backend.commit"
 readonly FRONTEND_MARKER="$STATE_DIR/frontend.commit"
 
-# Promote both repositories before building or stopping the running services.
 merge_dev_to_main "$BACKEND_REPO" 'backend'
 merge_dev_to_main "$FRONTEND_REPO" 'frontend'
 
@@ -99,56 +131,60 @@ push_main "$FRONTEND_REPO"
 
 backend_changed=0
 frontend_changed=0
-if needs_build "$BACKEND_REPO" "$BACKEND_MARKER" src pom.xml mvnw .mvn Dockerfile; then
+if needs_build "$BACKEND_REPO" "$BACKEND_MARKER" src pom.xml mvnw .mvn Dockerfile docker-compose.yml; then
   backend_changed=1
 fi
-if needs_build "$FRONTEND_REPO" "$FRONTEND_MARKER" src public package.json package-lock.json vite.config.js vite.config.ts index.html Dockerfile docker; then
+if needs_build "$FRONTEND_REPO" "$FRONTEND_MARKER" src public package.json package-lock.json vite.config.js vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json index.html Dockerfile docker; then
   frontend_changed=1
 fi
 
 if [[ "$backend_changed" -eq 0 && "$frontend_changed" -eq 0 ]]; then
-  printf '\n애플리케이션 소스 변경이 없어 빌드와 서비스 재시작을 건너뜁니다.\n'
+  printf '\n애플리케이션 변경이 없어 이미지 빌드와 컨테이너 재기동을 건너뜁니다.\n'
   write_marker "$BACKEND_REPO" "$BACKEND_MARKER"
   write_marker "$FRONTEND_REPO" "$FRONTEND_MARKER"
   exit 0
 fi
 
 if [[ "$backend_changed" -eq 1 ]]; then
-  printf '\n[빌드] backend Maven 패키지를 생성합니다.\n'
-  [[ -x "$BACKEND_REPO/mvnw" ]] || fail "Maven Wrapper를 찾을 수 없거나 실행할 수 없습니다: $BACKEND_REPO/mvnw"
-  (cd "$BACKEND_REPO" && ./mvnw clean package -DskipTests)
-  [[ -f "$BACKEND_REPO/target/holylife-0.0.1-SNAPSHOT.jar" ]] \
-    || fail '빌드 결과 target/holylife-0.0.1-SNAPSHOT.jar가 없습니다.'
+  printf '\n[동기화] 백엔드 소스를 Docker 빌드 경로에 반영합니다.\n'
+  sync_backend_source
 fi
-
 if [[ "$frontend_changed" -eq 1 ]]; then
-  command -v npm >/dev/null 2>&1 || fail '프론트엔드 빌드에 npm이 필요합니다.'
-  command -v rsync >/dev/null 2>&1 || fail '프론트엔드 적용에 rsync가 필요합니다. sudo apt install rsync로 설치하세요.'
-  printf '\n[빌드] frontend 의존성을 설치하고 production 빌드를 생성합니다.\n'
-  (cd "$FRONTEND_REPO" && npm ci && npm run build)
-  [[ -d "$FRONTEND_REPO/dist" ]] || fail '프론트엔드 빌드 결과 dist 디렉터리가 없습니다.'
+  printf '\n[동기화] 프론트엔드 소스를 Docker 빌드 경로에 반영합니다.\n'
+  sync_frontend_source
 fi
 
-printf '\n[중지] 기존 서비스를 stop.sh로 종료합니다.\n'
+[[ -f "$COMPOSE_FILE" ]] || fail "Docker Compose 파일이 서비스 경로에 없습니다: $COMPOSE_FILE"
+compose config --quiet
+
+build_targets=()
+[[ "$backend_changed" -eq 0 ]] || build_targets+=(backend)
+[[ "$frontend_changed" -eq 0 ]] || build_targets+=(frontend)
+printf '\n[빌드] 변경된 Docker 이미지: %s\n' "${build_targets[*]}"
+compose build "${build_targets[@]}"
+
+printf '\n[중지] 기존 컨테이너를 stop.sh로 종료합니다.\n'
 sudo bash "$STOP_SCRIPT"
 
-if [[ "$backend_changed" -eq 1 ]]; then
-  printf '\n[적용] 새 JAR을 서비스 경로에 교체합니다: %s\n' "$BACKEND_JAR_PATH"
-  sudo install -D -m 0644 "$BACKEND_REPO/target/holylife-0.0.1-SNAPSHOT.jar" "${BACKEND_JAR_PATH}.new"
-  sudo mv -f "${BACKEND_JAR_PATH}.new" "$BACKEND_JAR_PATH"
-fi
-
-if [[ "$frontend_changed" -eq 1 ]]; then
-  printf '\n[적용] 프론트엔드 정적 파일을 서비스 경로에 반영합니다: %s\n' "$FRONTEND_SERVICE_DIR"
-  sudo rsync -a --delete "$FRONTEND_REPO/dist/" "$FRONTEND_SERVICE_DIR/"
-fi
-
-printf '\n[시작] 새 코드를 run.sh로 기동합니다.\n'
+printf '\n[기동] 새 이미지로 run.sh를 실행합니다.\n'
 sudo bash "$RUN_SCRIPT"
 
-# Advance deployment markers only after the existing run script succeeds.
+for attempt in $(seq 1 30); do
+  backend_running="$(sudo docker inspect --format='{{.State.Running}}' holylife-backend 2>/dev/null || true)"
+  frontend_running="$(sudo docker inspect --format='{{.State.Running}}' holylife-frontend 2>/dev/null || true)"
+  if [[ "$backend_running" == 'true' && "$frontend_running" == 'true' ]] \
+    && curl --fail --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:38080/; then
+    break
+  fi
+  if [[ "$attempt" -eq 30 ]]; then
+    compose ps
+    fail 'Docker 컨테이너 기동 또는 38080 포트 웹 응답 확인에 실패했습니다. Docker 로그를 확인하세요.'
+  fi
+  sleep 2
+done
+
+compose ps
 write_marker "$BACKEND_REPO" "$BACKEND_MARKER"
 write_marker "$FRONTEND_REPO" "$FRONTEND_MARKER"
 
-printf '\n배포가 완료되었습니다.\n'
-printf 'backend: %s\nfrontend: %s\n' "$BACKEND_REPO" "$FRONTEND_REPO"
+printf '\nDocker 배포가 완료되었습니다. http://서버공인IP:38080/\n'
