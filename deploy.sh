@@ -121,7 +121,6 @@ check_repo "$FRONTEND_REPO" '프론트엔드'
 mkdir -p "$STATE_DIR"
 readonly BACKEND_MARKER="$STATE_DIR/backend.commit"
 readonly FRONTEND_MARKER="$STATE_DIR/frontend.commit"
-
 merge_dev_to_main "$BACKEND_REPO" 'backend'
 merge_dev_to_main "$FRONTEND_REPO" 'frontend'
 
