@@ -1,409 +1,339 @@
-# HolyLife Docker 배포 안내서
+# HolyLife Docker 운영 배포 절차
 
-이 문서는 Ubuntu 서버에 HolyLife 백엔드와 프론트엔드를 Docker Compose로 배포하는 절차를 설명합니다. 서버의 MariaDB는 기존 별도 DB를 사용하며, 이 안내서에서 MariaDB 컨테이너를 새로 만들지는 않습니다.
-
-> **포트 구성:** 외부 TCP `38080` → 프론트엔드 Nginx 컨테이너 `8080` → Spring Boot 백엔드 컨테이너 `8081`. 호스트에서 공개하는 서비스 포트는 `38080`뿐이며, 8080/8081은 Docker 내부에서 사용합니다.
-
-## 1. 배포 구조와 서버 경로
+## 1. 배포 정책과 경로
 
 ### 간략 설명
 
-Git 소스와 운영 데이터의 위치를 분리합니다. Docker Compose 명령은 백엔드 디렉터리에서 실행하며, 프론트엔드 빌드 경로는 그 옆의 `frontend` 디렉터리입니다.
+개발자는 각 Git 저장소의 `dev` 브랜치를 로컬 개발 환경에서 빌드하고 사용합니다. 운영 서버에서 `deploy.sh`를 실행하면 두 저장소의 `origin/dev`를 `main`에 병합·push하고, 바뀐 애플리케이션만 Docker 이미지로 빌드해 컨테이너에 반영합니다.
 
-### 명령어
+### 경로
 
-```text
-/opt/holylife/
-├── backend/          백엔드 Git 저장소와 docker-compose.yml
-├── frontend/         프론트엔드 Git 저장소
-├── config/.env       DB 접속 정보와 JWT 키 (Git에 올리지 않음)
-├── uploads/          업로드 파일 보관 (컨테이너 교체 후에도 유지)
-└── logs/              백엔드 로그 보관
+| 구분 | 경로 | 설명 |
+|---|---|---|
+| 백엔드 Git 저장소 | `/home/holylife/backend` | dev/main 병합, Docker 빌드 입력 |
+| 프론트엔드 Git 저장소 | `/home/holylife/frontend` | dev/main 병합, Docker 빌드 입력 |
+| 백엔드 Docker 빌드 경로 | `/opt/holylife/backend` | 백엔드 소스 사본, Dockerfile, Compose 파일, run/stop 스크립트 |
+| 프론트엔드 Docker 빌드 경로 | `/opt/holylife/frontend` | 프론트엔드 소스 사본과 Dockerfile |
+| 운영 환경변수 | `/opt/holylife/config/.env` | DB 접속 정보와 JWT 키 |
+| 영구 데이터 | `/opt/holylife/uploads`, `/opt/holylife/logs` | 컨테이너 교체 후에도 보존 |
+
+Git 저장소는 `/home/holylife/backend`, `/home/holylife/frontend`에 두고 Docker 빌드는 `/opt/holylife/...`의 소스 사본으로 합니다. Docker Compose는 `/opt/holylife/backend/docker-compose.yml`에서 실행하며 프론트 빌드 컨텍스트는 `/opt/holylife/frontend`입니다.
+
+### `~`가 가리키는 경로 확인
+
+Linux 셸에서 `~`는 명령을 실행하는 현재 사용자의 홈 디렉터리로 확장됩니다. `holylife`로 전환한 상태에서 `~`는 `/home/holylife`를 뜻하므로 `~/backend`가 `/home/holylife/backend`입니다. `~/holylife/backend`라고 입력하면 실제로 `/home/holylife/holylife/backend`가 되어 존재하지 않는 경로를 찾게 됩니다.
+
+```bash
+whoami
+printf 'HOME=%s\n' "$HOME"
+printf '~ expands to: '
+eval 'printf "%s\n" ~'
+getent passwd holylife
+```
+
+`whoami` 결과가 `holylife`, `HOME=/home/holylife`인지 확인합니다. `getent` 출력에서 사용자 정보의 여섯 번째 필드가 홈 디렉터리입니다. 저장소 위치는 아래 명령으로 확인할 수 있습니다.
+
+```bash
+git -C /home/holylife/backend status
+git -C /home/holylife/frontend status
 ```
 
 ### 자세한 설명
 
 <details>
-<summary>각 경로가 사용되는 이유</summary>
+<summary>dev와 main 브랜치 역할</summary>
 
-- `/opt/holylife/backend`: Spring Boot 소스, 백엔드 Dockerfile, Compose 파일을 둡니다.
-- `/opt/holylife/frontend`: Vue 소스, 프론트엔드 Dockerfile, `docker/nginx.conf`를 둡니다.
-- `/opt/holylife/config/.env`: DB 주소/계정/비밀번호와 JWT 서명 키를 둡니다. 저장소 안의 `.env`와 분리해 운영 비밀값이 Git에 올라가지 않게 합니다.
-- `/opt/holylife/uploads`: 사용자가 업로드한 이미지 파일을 둡니다. 백엔드 컨테이너의 `/opt/holylife/uploads`와 연결합니다.
-- `/opt/holylife/logs`: 백엔드 로그를 둡니다. 백엔드 컨테이너의 `/opt/holylife/logs`와 연결합니다.
-
-프론트엔드 컨테이너는 빌드된 웹 파일을 `/usr/share/nginx/html`에서 제공합니다. 백엔드 컨테이너는 JAR을 `/app/app.jar`로 실행합니다. 두 경로는 컨테이너 안의 경로이며 서버의 소스 디렉터리와 다릅니다.
+- `dev`: 개발자가 로컬 개발 환경에서 수정하고 확인하는 브랜치입니다.
+- `main`: 운영 배포용 코드가 병합되는 브랜치입니다.
+- 운영 서버의 `deploy.sh`가 원격 `origin/dev`를 로컬 `main`에 병합한 뒤 `origin/main`에 push합니다.
+- 이 작업을 위해 서버의 Git 인증에는 두 저장소의 `main` push 권한과 커밋 작성자 정보가 필요합니다. GitHub 브랜치 보호 규칙이 직접 push를 허용하지 않으면 PR 방식으로 바꾸어야 합니다.
 </details>
 
-## 2. holylife 계정 생성
+## 2. 로컬 개발
+
+### 백엔드
+
+```bash
+cd /home/holylife/backend
+git switch dev
+git pull --ff-only origin dev
+./mvnw clean package -DskipTests
+git add 변경한_파일
+git commit -m "변경 내용 요약"
+git push origin dev
+```
+
+### 프론트엔드
+
+```bash
+cd /home/holylife/frontend
+git switch dev
+git pull --ff-only origin dev
+npm ci
+npm run build
+git add 변경한_파일
+git commit -m "변경 내용 요약"
+git push origin dev
+```
+
+빌드가 성공하면 변경사항을 `dev`에 push합니다. 운영 서버 반영은 자동으로 되지 않으며, 아래 운영 배포 명령을 실행해야 합니다.
+
+## 3. 운영 서버 준비
 
 ### 간략 설명
 
-배포 전용 Linux 계정 `holylife`를 만듭니다. 이 계정은 외부 SSH 로그인을 허용하지 않습니다. 관리자는 기존 SSH 계정으로 서버에 접속한 뒤 서버 안에서 `holylife`로 전환해 작업합니다.
+운영 서버에는 Git, Docker와 Compose 플러그인, `rsync`, `curl`이 필요합니다. Java와 Node.js는 Docker 이미지 빌드 안에서 사용하므로 서버 호스트에 설치할 필요가 없습니다. 배포는 외부 SSH 접속이 허용된 계정으로 로그인한 뒤 `holylife` 계정으로 전환하여 수행합니다.
 
 ### 명령어
-
-기존 관리자 계정으로 서버에 접속해 실행합니다.
-
-```bash
-sudo adduser holylife
-sudo usermod -aG sudo holylife
-```
-
-SSH 접속을 막고 설정 문법을 확인한 뒤 SSH 서비스를 다시 읽습니다.
-
-```bash
-echo "DenyUsers holylife" | sudo tee /etc/ssh/sshd_config.d/00-deny-holylife.conf
-sudo sshd -t
-sudo systemctl reload ssh
-```
-
-그 다음 관리자 계정의 현재 SSH 세션에서 `holylife`로 전환합니다.
 
 ```bash
 sudo -iu holylife
 whoami
-```
-
-### 자세한 설명
-
-<details>
-<summary>계정과 SSH 접속 설명</summary>
-
-`adduser`가 비밀번호와 기본 정보를 묻습니다. 이름 등 부가 정보는 비워 두어도 됩니다. 비밀번호는 `holylife` 셸에서 `sudo`를 사용할 때 필요합니다. SSH 설정의 `DenyUsers holylife`가 이 계정의 외부 SSH 로그인을 차단하므로, `authorized_keys`를 만들거나 `holylife`로 직접 SSH 접속하지 마세요.
-
-`sudo -iu holylife`는 현재 접속한 관리자 계정 안에서 사용자와 홈 디렉터리를 `holylife`로 바꿉니다. `whoami` 결과가 `holylife`인지 확인한 뒤 아래 배포 단계를 실행하세요. 문서의 Docker 명령은 `sudo docker ...` 형식으로 실행합니다. `docker` 그룹에는 계정을 추가하지 않습니다.
-</details>
-
-## 3. 서버 사전 준비
-
-### 간략 설명
-
-Ubuntu 서버에 Docker와 Docker Compose를 설치합니다. 클라우드 VM을 사용한다면 클라우드 방화벽에서도 웹 접속 포트 80을 허용해야 합니다.
-
-### 명령어
-
-```bash
-sudo apt update
-sudo apt install -y ca-certificates curl git
-curl -fsSL https://get.docker.com | sudo sh
-sudo apt install -y docker-compose-plugin
-sudo systemctl enable --now docker
-sudo docker version
+git -C /home/holylife/backend status
+git -C /home/holylife/frontend status
 sudo docker compose version
+rsync --version
+curl --version
+```
+
+Git 병합 커밋에 사용할 작성자 정보를 한 번 설정합니다.
+
+```bash
+git config --global user.name "배포 계정 이름"
+git config --global user.email "GitHub 계정 이메일"
 ```
 
 ### 자세한 설명
 
 <details>
-<summary>명령어와 네트워크 설정 설명</summary>
+<summary>계정·권한·환경변수</summary>
 
-위 명령은 Ubuntu/Debian 계열 서버 기준입니다. 버전 확인 명령에서 Docker Engine과 Compose 버전이 나오면 설치가 끝난 것입니다. 서버 재부팅 뒤에도 Docker가 자동으로 시작되도록 설정합니다.
+- `holylife` 계정으로 외부 SSH 접속하지 않습니다. 기존 SSH 계정으로 접속한 뒤 `sudo -iu holylife`를 실행합니다.
+- `holylife` 계정은 백엔드/프론트엔드 원격 저장소에서 fetch와 `main` push를 할 수 있어야 합니다. 토큰이나 비밀번호를 `deploy.sh`에 적지 않습니다.
+- 배포 계정은 `sudo docker compose`, `sudo bash /opt/holylife/backend/stop.sh`, `sudo bash /opt/holylife/backend/run.sh`를 실행할 수 있어야 합니다.
+- 운영 환경 파일 `/opt/holylife/config/.env`를 준비합니다. Compose가 참조하는 항목은 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`입니다. 이 파일은 Git 저장소에 두지 않습니다.
+- Docker Compose의 bind mount는 `/opt/holylife/backend` 기준 상대 경로를 사용합니다. 업로드/로그는 `/opt/holylife/uploads`, `/opt/holylife/logs`에 저장됩니다.
+- MariaDB는 기존 외부 DB를 사용합니다. Docker 안에서 `127.0.0.1`은 백엔드 컨테이너 자신을 가리키므로, DB 호스트 주소는 컨테이너에서 접속 가능한 주소로 설정해야 합니다.
+- 최초 1회 필요한 디렉터리는 관리자 계정으로 만듭니다.
 
-클라우드 콘솔의 방화벽/보안 규칙과 서버 방화벽에서 외부 접속용 TCP 38080번 포트를 허용하세요. HTTPS를 설정할 계획이라면 443번도 열어 둡니다. 웹 컨테이너 포트 8080, 백엔드 포트 8081, DB 포트 3306은 인터넷 전체에 공개하지 마세요. DB 서버는 Docker 서버에서만 접속할 수 있게 DB 서버 방화벽과 계정 권한을 제한해야 합니다.
+  ```bash
+  sudo mkdir -p /opt/holylife/backend /opt/holylife/frontend \
+    /opt/holylife/config /opt/holylife/uploads /opt/holylife/logs
+  sudo chown -R holylife:holylife /opt/holylife
+  sudo chmod 600 /opt/holylife/config/.env
+  ```
 </details>
 
-## 4. 저장소 내려받기와 데이터 디렉터리 만들기
+## 4. 기존 run.sh와 stop.sh 확인
 
 ### 간략 설명
 
-두 저장소를 `/opt/holylife` 아래 형제 디렉터리로 내려받고, 업로드/로그 디렉터리를 만듭니다.
+`deploy.sh`는 이미지 빌드를 마친 뒤 기존 `stop.sh`로 컨테이너를 멈추고 `run.sh`로 새 이미지를 실행합니다. 따라서 두 스크립트는 Docker Compose를 사용해야 합니다.
 
-### 명령어
+### 동작 조건
+
+`deploy.sh`는 아래처럼 기존 스크립트를 호출합니다. 기존 `run.sh`, `stop.sh`가 아직 JAR을 직접 실행하는 내용이라면, 운영 서버에서 다음 내용으로 바꿔야 Docker 배포가 됩니다.
 
 ```bash
-sudo mkdir -p /opt/holylife
-sudo chown holylife:holylife /opt/holylife
-cd /opt/holylife
+# /opt/holylife/backend/stop.sh
+#!/usr/bin/env bash
+set -e
+docker compose \
+  --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env \
+  stop
+```
 
-git clone -b main https://github.com/ban-jh/holylife.git backend
-git clone -b main https://github.com/ban-jh/holylifeView.git frontend
+```bash
+# /opt/holylife/backend/run.sh
+#!/usr/bin/env bash
+set -e
+docker compose \
+  --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env \
+  up -d --no-build
+```
 
-mkdir -p /opt/holylife/config /opt/holylife/uploads /opt/holylife/logs
+스크립트 파일을 만든 뒤 실행 권한을 설정합니다.
+
+```bash
+sudo chmod 750 /opt/holylife/backend/run.sh /opt/holylife/backend/stop.sh
 ```
 
 ### 자세한 설명
 
 <details>
-<summary>서버에 이미 저장소가 있는 경우</summary>
+<summary>run.sh가 기존 JAR을 실행하는 경우</summary>
 
-`git clone`은 저장소 디렉터리가 이미 있으면 실패합니다. 이미 내려받은 저장소가 있다면 다시 clone하지 말고 해당 디렉터리에서 `git status`와 `git pull`로 상태를 확인하세요. 운영 중인 서버라면 로컬 변경사항이 있는지 확인한 뒤 업데이트해야 합니다.
+`run.sh`는 `up -d --no-build`로 Compose 컨테이너를 시작합니다. 이미지는 앞 단계에서 `deploy.sh`가 빌드하므로 여기서 다시 빌드하지 않습니다. `stop.sh`는 같은 Compose 파일과 환경 파일을 지정해 기존 컨테이너를 정지합니다. 두 스크립트는 `deploy.sh`가 `sudo bash`로 실행하므로 별도 `sudo` 명령을 안에 넣지 않습니다.
 
-백엔드와 프론트엔드는 모두 `main` 브랜치를 기준으로 안내합니다. 실제로 운영할 코드가 다른 브랜치라면 배포 전에 브랜치를 확인하세요.
+두 스크립트가 다른 디렉터리에 있으면 `deploy.sh` 실행 시 `RUN_SCRIPT`와 `STOP_SCRIPT` 환경 변수로 경로를 지정할 수 있습니다.
 </details>
 
-## 5. Compose와 Nginx 설정 맞추기
+## 5. deploy.sh 설치 및 운영 배포
 
 ### 간략 설명
 
-Compose와 Nginx는 아래 포트 체인을 사용합니다. 저장소의 설정 파일은 이미 이 구성으로 맞춰져 있으므로 서버에서 `main` 브랜치를 최신 상태로 가져왔는지 확인하세요.
+`deploy.sh`는 두 Git 저장소의 `dev`를 `main`에 병합하고 원격 `main`에 push한 다음, 앱 파일이 변경된 서비스의 Docker 이미지를 빌드·재기동하는 자동화 스크립트입니다. Git 저장소는 `/home/holylife` 아래, Docker 빌드 입력 소스는 `/opt/holylife` 아래에 둡니다.
 
-### 명령어
+### 최초 실행 준비
 
-백엔드 Compose 파일을 엽니다.
-
-```bash
-nano /opt/holylife/backend/docker-compose.yml
-```
-
-파일 내용을 다음 구성으로 바꿉니다.
-
-```yaml
-services:
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: holylife-backend
-    restart: unless-stopped
-    expose:
-      - "8081"
-    volumes:
-      - ../uploads:/opt/holylife/uploads
-      - ../logs:/opt/holylife/logs
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - holylife-net
-    environment:
-      SPRING_PROFILES_ACTIVE: prod
-      SERVER_PORT: "8081"
-      SPRING_DATASOURCE_URL: jdbc:mariadb://${DB_HOST:?DB_HOST를 설정하세요}:${DB_PORT:-3306}/${DB_NAME:?DB_NAME을 설정하세요}
-      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?DB_USERNAME을 설정하세요}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD를 설정하세요}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET을 설정하세요}
-
-  frontend:
-    build:
-      context: ../frontend
-      dockerfile: Dockerfile
-    container_name: holylife-frontend
-    restart: unless-stopped
-    depends_on:
-      - backend
-    ports:
-      - "38080:8080"
-    networks:
-      - holylife-net
-
-networks:
-  holylife-net:
-    driver: bridge
-```
-
-백엔드는 Docker 네트워크 안에서만 `8081` 포트를 사용합니다. 프론트엔드 Nginx 설정은 컨테이너에서 `8080` 포트를 듣고 외부 호스트 포트 `38080`에 연결합니다. Nginx 설정 파일은 `/opt/holylife/frontend/docker/nginx.conf`입니다.
+운영 서버에 SSH 접속한 뒤 배포 계정으로 전환합니다. `whoami`가 `holylife`인지 확인하세요.
 
 ```bash
-nano /opt/holylife/frontend/docker/nginx.conf
+sudo -iu holylife
+whoami
+printf 'HOME=%s\n' "$HOME"
 ```
 
-API, Swagger, OpenAPI, 업로드 위치의 `proxy_pass`가 모두 다음 주소를 가리키는지 확인합니다.
+`deploy.sh`와 두 저장소를 최신 상태로 맞춥니다. 작업 디렉터리에 수정·미추적 파일이 없어야 합니다.
 
-```nginx
-proxy_pass http://backend:8081;
+```bash
+cd /home/holylife/backend
+git -C /home/holylife/backend status --short
+git -C /home/holylife/backend switch dev
+git -C /home/holylife/backend pull --ff-only origin dev
+git -C /home/holylife/frontend status --short
+git -C /home/holylife/frontend switch dev
+git -C /home/holylife/frontend pull --ff-only origin dev
+```
+
+`deploy.sh`가 아직 서버에 없다면 백엔드 저장소의 `dev` 브랜치에 스크립트를 commit/push한 뒤 위 `git pull`로 내려받습니다. 매 실행마다 스크립트 실행 권한은 필요 없으며 `bash deploy.sh`로 실행합니다.
+
+### 배포 실행
+
+```bash
+cd /home/holylife/backend
+bash deploy.sh
 ```
 
 ### 자세한 설명
 
 <details>
-<summary>설정을 맞춰야 하는 이유와 저장 방법</summary>
+<summary>스크립트가 내부에서 하는 일과 확인 방법</summary>
 
-Compose의 `SERVER_PORT=8081` 설정이 Spring Boot 포트를 8081로 지정합니다. Nginx는 Docker Compose 서비스 이름 `backend`와 내부 포트 8081로 API, Swagger, 업로드 요청을 전달합니다. Nginx 자체는 8080에서 대기합니다.
+#### 1) 실행 전 사전 점검
 
-외부 포트는 `38080:8080`으로 연결된 프론트엔드 하나뿐입니다. 백엔드는 `expose: 8081`로 Docker 네트워크에서만 연결할 수 있고, 서버의 공인 IP에서 직접 접근할 수 없습니다.
+`deploy.sh`는 먼저 `git`, `sudo`, `curl`, `rsync`, Docker Compose를 확인합니다. 이후 다음 경로가 있는지 확인합니다.
 
-`nano`에서는 `Ctrl+O`, Enter로 저장하고 `Ctrl+X`로 종료합니다. Compose의 상대 볼륨 경로는 Compose 파일 위치(`/opt/holylife/backend`) 기준이므로 `../uploads`와 `../logs`는 `/opt/holylife/uploads`, `/opt/holylife/logs`에 연결됩니다.
-</details>
+- Git 저장소: `$HOME/backend`, `$HOME/frontend` (`holylife` 계정에서는 `/home/holylife/backend`, `/home/holylife/frontend`)
+- Docker Compose: `/opt/holylife/backend/docker-compose.yml`
+- 운영 변수 파일: `/opt/holylife/config/.env`
+- 시작/종료 스크립트: `/opt/holylife/backend/run.sh`, `/opt/holylife/backend/stop.sh`
 
-## 6. DB와 운영 비밀값 설정
+각 Git 저장소에 커밋되지 않은 변경이 있으면 스크립트는 중단합니다. 먼저 `git status`로 내용을 확인하고 의도한 변경을 commit하거나 안전하게 별도 보관한 뒤 다시 실행합니다. 배포 사용자의 `git config user.name`과 `user.email`, 두 저장소 원격에 대한 읽기·`main` 쓰기 권한도 필요합니다.
 
-### 간략 설명
+#### 2) dev를 main으로 병합하고 원격에 반영
 
-DB 접속 정보와 JWT 서명 키를 서버의 `.env` 파일에 저장합니다. 이 프로젝트는 별도 MariaDB를 사용하므로 그 DB가 먼저 준비되어야 합니다.
+백엔드와 프론트엔드 저장소 각각에서 원격 `main`, `dev`를 가져옵니다. 로컬 `main`을 `origin/main`으로 fast-forward한 다음 `origin/dev`를 `--no-ff`로 병합합니다. 두 저장소의 병합이 끝나면 각 `main`을 `origin`에 push합니다.
 
-### 명령어
+이 단계에서 병합 또는 push가 실패하면 Docker 이미지 빌드와 서비스 중지 단계로 진행하지 않습니다. 다만 첫 번째 저장소 병합 후 두 번째 저장소에서 충돌이 나면 첫 번째 저장소의 로컬 `main` 병합은 남아 있을 수 있습니다. 첫 번째 push 이후 두 번째 push가 실패하면 백엔드 `main`만 원격에 반영된 상태일 수도 있습니다. 두 저장소의 `git status`와 `git log --oneline --decorate -5`를 확인하고 충돌·인증 문제를 해결한 뒤 다시 실행하세요.
 
-```bash
-nano /opt/holylife/config/.env
-```
+#### 3) 어떤 서비스 이미지를 다시 빌드할지 판단
 
-다음 형식으로 입력하고 실제 값으로 바꿉니다.
+마지막 성공 배포 커밋 ID는 `~/.holylife-deploy-state/backend.commit`, `~/.holylife-deploy-state/frontend.commit`에 저장됩니다. 이 파일을 기준으로 `main`의 빌드 관련 경로가 변경됐는지 비교합니다.
 
-```dotenv
-DB_HOST=DB서버의_접속가능한_주소
-DB_PORT=3306
-DB_NAME=holylife
-DB_USERNAME=DB사용자
-DB_PASSWORD=DB비밀번호
-JWT_SECRET=충분히_길고_임의적인_문자열
-```
+| 서비스 | 빌드 판단에 사용하는 경로 |
+|---|---|
+| backend | `src`, `pom.xml`, `mvnw`, `.mvn`, `Dockerfile`, `docker-compose.yml` |
+| frontend | `src`, `public`, `package.json`, `package-lock.json`, Vite/TypeScript 설정, `index.html`, `Dockerfile`, `docker/` |
 
-```bash
-chmod 600 /opt/holylife/config/.env
-```
+첫 실행이거나 기록 파일이 없거나 기록된 커밋을 Git에서 찾을 수 없으면 두 이미지를 모두 빌드합니다. 표에 없는 파일만 바뀌면 병합·push만 진행하고 Docker 빌드와 재기동은 생략됩니다. 빌드에 영향을 주는 새 파일 경로를 추가하는 경우에는 `deploy.sh`의 `needs_build` 경로 목록도 함께 보완해야 합니다.
 
-### 자세한 설명
+#### 4) Docker 빌드 경로에 소스 복사
 
-<details>
-<summary>DB 주소, 비밀번호, JWT 키 설명</summary>
+변경된 저장소만 `rsync`로 `/opt/holylife/backend` 또는 `/opt/holylife/frontend`에 동기화합니다. `--delete` 옵션은 대상 디렉터리의 오래된 소스 파일을 지우고 Git 저장소의 현재 파일로 맞춥니다. 다음 항목은 복사/삭제 대상에서 제외됩니다.
 
-`DB_HOST`에는 백엔드 컨테이너에서 접근할 수 있는 DB 서버 주소를 적습니다. MariaDB가 Docker 호스트(Ubuntu)에 설치되어 있으면 `.env`의 `DB_HOST`를 `host.docker.internal`로 설정합니다. Compose가 이 이름을 호스트 게이트웨이에 연결합니다. `127.0.0.1`은 백엔드 컨테이너 자신을 가리키므로 호스트에 설치된 DB 접속 주소로 사용할 수 없습니다. 별도 DB 서버라면 그 서버의 사설 IP 또는 DNS 이름을 사용하고, DB 방화벽은 애플리케이션 서버에서 오는 3306 접속만 허용하세요.
+- `.git`: 운영 빌드 폴더에 Git 메타데이터를 복사하지 않습니다.
+- 백엔드 `target`, 프론트엔드 `node_modules`, `dist`: 이전 빌드 결과물을 복사하지 않습니다. Dockerfile이 이미지 안에서 빌드합니다.
+- `.env*`: 비밀 환경변수를 저장소 소스 사본에 복사하지 않습니다. 운영 변수는 별도 `/opt/holylife/config/.env`에서 읽습니다.
+- `run.sh`, `stop.sh`: 운영 서버에 설치된 제어 스크립트를 보존합니다.
 
-`JWT_SECRET`은 로그인 토큰을 서명하는 비밀 키입니다. 운영 환경에서는 저장소의 개발 기본값을 쓰지 말고 별도의 긴 임의 문자열을 사용합니다. 비밀값을 Git에 커밋하거나 공개 채팅에 붙여 넣지 마세요. `chmod 600`은 파일 소유자만 읽고 쓸 수 있게 합니다.
+#### 5) 설정 확인 및 이미지 빌드
 
-Compose 명령에는 `--env-file /opt/holylife/config/.env`를 붙입니다. 그래야 Compose가 이 파일을 읽어 DB 주소와 비밀값을 컨테이너에 전달합니다.
-</details>
+Compose 파일을 `docker compose config --quiet`로 검사합니다. 필수 변수가 빠졌거나 YAML 설정이 잘못되면 이 단계에서 중단됩니다. 설정 전체를 출력하는 `docker compose config` 결과에는 비밀번호와 JWT 키가 포함될 수 있으니 공개 채널에 붙여넣지 마세요.
 
-## 7. 데이터베이스 스키마 준비
+그 다음 변경된 서비스만 빌드합니다. 예를 들어 백엔드만 변경됐으면 `docker compose build backend`, 양쪽 모두 변경됐으면 둘 다 빌드합니다. 빌드가 실패하면 아직 `stop.sh`가 실행되지 않았으므로 기존 컨테이너는 계속 서비스 중입니다.
 
-### 간략 설명
+#### 6) 컨테이너 교체 및 배포 확인
 
-백엔드 시작 전에 MariaDB에 `holylife` 스키마와 테이블이 준비되어 있어야 합니다. 새 DB를 만들 때만 초기 스크립트를 실행합니다.
+이미지 빌드가 모두 성공한 뒤 `stop.sh`를 실행해 Compose 서비스를 정지하고, `run.sh`를 실행해 새 이미지로 컨테이너를 올립니다. `run.sh`는 `docker compose up -d --no-build`를 사용해야 합니다. 이어서 `holylife-backend`, `holylife-frontend` 컨테이너가 실행 중인지와 서버 내부 `http://127.0.0.1:38080/`가 응답하는지 확인합니다. 재시도는 최대 30회이며 요청이 지연되는 경우 약 3분 30초까지 걸릴 수 있습니다.
 
-### 명령어
+확인이 성공하면 Compose 컨테이너 상태를 출력하고 배포 기준 커밋 ID를 저장합니다. 확인에 실패하면 기준 ID는 갱신되지 않습니다. 컨테이너 상태와 로그를 확인한 뒤 원인을 해결하고 `bash deploy.sh`를 다시 실행하면 해당 변경을 다시 빌드할 수 있습니다.
 
-새 DB에 초기화할 때 DB 서버 또는 DB에 접속 가능한 관리 PC에서 실행합니다.
+#### 자주 쓰는 운영 명령
 
 ```bash
-cd /opt/holylife/backend/dbscript
+# 배포 실행 (holylife 계정)
+cd /home/holylife/backend
+bash deploy.sh
 
-for f in 01_schema_drop.sql 02_schema_system.sql 03_schema_content.sql \
-         04_schema_bible.sql 05_schema_batch.sql 06_seed_data.sql 07_indexes.sql
-do
-  mysql --default-character-set=utf8mb4 -h DB서버주소 -u DB관리자 -p holylife < "$f"
-done
+# 현재 컨테이너 상태
+sudo docker compose --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env ps
+
+# 실패한 서비스 로그 확인
+sudo docker compose --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env logs --tail=100 backend frontend
 ```
 
-### 자세한 설명
+#### 스크립트가 사용하는 경로 변경
 
-<details>
-<summary>운영 데이터가 있는 경우 주의사항</summary>
+기본값은 `holylife` 사용자 홈의 `backend`, `frontend`와 `/opt/holylife/...` 서비스 경로입니다. 다른 경로를 사용한다면 실행할 때 환경변수로 덮어쓸 수 있습니다.
 
-위 스크립트 중 `01_schema_drop.sql`은 기존 테이블을 삭제하는 스크립트입니다. **데이터가 있는 운영 DB에 실행하지 마세요.** 처음 설치하는 빈 DB에서만 실행하고, 기존 DB라면 백업을 만든 뒤 필요한 변경 스크립트만 DBA와 확인해야 합니다.
+```bash
+BACKEND_REPO=/다른/백엔드 FRONTEND_REPO=/다른/프론트엔드 bash deploy.sh
+```
 
-`-p` 뒤에 비밀번호를 직접 적지 마세요. 명령 실행 후 표시되는 프롬프트에 입력하면 터미널 기록에 비밀번호가 남는 것을 줄일 수 있습니다. DB 사용자에게는 필요한 스키마에 대한 권한이 있어야 합니다. UTF-8 문자와 이모지 저장을 위해 `--default-character-set=utf8mb4`를 유지합니다.
+환경변수는 해당 실행 한 번에만 적용됩니다. 운영 환경 파일·Compose·run/stop 스크립트 경로를 바꾸려면 `ENV_FILE`, `BACKEND_SERVICE_DIR`, `FRONTEND_SERVICE_DIR`, `RUN_SCRIPT`, `STOP_SCRIPT`도 지정할 수 있습니다. 단, Compose 파일은 백엔드 서비스 경로의 `docker-compose.yml`이어야 하며 그 Compose의 빌드 컨텍스트와 bind mount 경로도 실제 디렉터리 구조에 맞아야 합니다.
 </details>
 
-## 8. 이미지 빌드와 첫 실행
+## 6. 배포 상태 및 로그 확인
 
-### 간략 설명
-
-Compose 설정과 비밀값을 확인한 다음 프론트엔드와 백엔드 이미지를 빌드하고 서비스를 실행합니다.
-
-### 명령어
+### 컨테이너 상태
 
 ```bash
 cd /opt/holylife/backend
-
-sudo docker compose --env-file /opt/holylife/config/.env config
-sudo docker compose --env-file /opt/holylife/config/.env up -d --build
-sudo docker compose ps
+sudo docker compose --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env ps
 ```
 
-### 자세한 설명
-
-<details>
-<summary>처음 실행할 때 확인할 내용</summary>
-
-`config` 명령은 Compose 설정을 검사합니다. `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`이 없다는 오류가 나오면 `.env` 파일을 확인하세요. 이 출력에 비밀값이 포함될 수 있으므로 전체 결과를 외부에 공유하지 마세요.
-
-`up -d --build`는 Docker 이미지를 새로 만들고 컨테이너를 백그라운드에서 실행합니다. 첫 빌드는 Maven과 npm 패키지를 내려받으므로 시간이 걸릴 수 있습니다. `docker compose ps`에서 `holylife-backend`와 `holylife-frontend`가 실행 중인지 확인합니다.
-
-웹 브라우저에서 `http://서버의_공인_IP/`에 접속합니다. 로그인 화면이 나오면 Nginx 정적 파일 서빙이 동작하는 것입니다. 로그인/API도 별도로 확인해야 합니다. DB 연결 오류는 백엔드 로그에서 확인합니다.
-</details>
-
-## 9. 서비스 상태와 오류 확인
-
-### 간략 설명
-
-컨테이너 상태와 로그를 확인하고, 브라우저에서 접속되지 않을 때 차례로 점검합니다.
-
-### 명령어
+### 로그 확인
 
 ```bash
-cd /opt/holylife/backend
-sudo docker compose --env-file /opt/holylife/config/.env ps
-sudo docker compose --env-file /opt/holylife/config/.env logs --tail=100 backend
-sudo docker compose --env-file /opt/holylife/config/.env logs --tail=100 frontend
-curl -I http://localhost/
+sudo docker compose --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env logs --tail=100 backend
+
+sudo docker compose --project-directory /opt/holylife/backend \
+  --file /opt/holylife/backend/docker-compose.yml \
+  --env-file /opt/holylife/config/.env logs --tail=100 frontend
 ```
 
-실시간 백엔드 로그를 볼 때:
+실시간 로그 조회는 `logs -f backend` 또는 `logs -f frontend`를 사용하고, 화면 출력을 끝낼 때는 `Ctrl+C`를 누릅니다. 컨테이너는 계속 실행됩니다.
 
-```bash
-sudo docker compose --env-file /opt/holylife/config/.env logs -f backend
-```
+## 7. 오류 해결
 
-### 자세한 설명
+| 증상 | 조치 |
+|---|---|
+| Git 작업 트리가 깨끗하지 않아 중단 | 각 저장소에서 `git status`를 확인하고 변경을 commit하거나 별도 보관 |
+| `main` 병합 충돌 | 충돌을 해결해 merge commit을 완료하거나 해당 저장소에서 `git merge --abort` 후 재실행 |
+| Git push 인증 실패 | `holylife`의 SSH deploy key, 저장소 쓰기 권한, main 브랜치 보호 설정 확인 |
+| Docker 설정 오류 | `.env` 경로와 필수 변수를 확인하고 `docker compose config`로 진단 |
+| 이미지 빌드 실패 | 기존 컨테이너는 빌드 단계 전까지 실행 상태입니다. 빌드 로그를 확인하고 수정 후 재실행 |
+| run.sh 이후 컨테이너가 안 뜸 | Docker Compose 로그, `run.sh`가 `up -d --no-build`를 호출하는지, 서비스 경로와 bind mount 확인 |
+| 포트 38080 접속 실패 | `docker compose ps`, `ss -ltnp | grep 38080`, 방화벽/공유기 포트 전달 확인 |
 
-<details>
-<summary>자주 확인하는 문제</summary>
+Compose의 전체 설정 출력에는 환경변수가 포함될 수 있으므로 출력 전체나 `.env`를 외부에 공유하지 않습니다.
 
-- 웹 페이지 접속 불가: 클라우드 방화벽과 서버 방화벽에서 TCP 80번이 허용되었는지, 프론트엔드 컨테이너가 실행 중인지 확인합니다.
-- 백엔드가 시작되지 않음: backend 로그에서 DB 주소/계정 오류, `JWT_SECRET` 누락, DB 접근 차단 여부를 확인합니다.
-- 화면은 열리지만 API가 실패: Nginx의 `proxy_pass`가 `backend:8081`인지, backend 서비스가 실행 중인지 확인합니다.
-- 업로드 이미지가 재시작 뒤 사라짐: Compose 볼륨이 `../uploads:/opt/holylife/uploads`로 지정되었는지 확인합니다.
+## 8. 데이터와 안전 주의
 
-실시간 로그는 `Ctrl+C`를 누르면 화면 출력만 종료됩니다. 컨테이너는 계속 실행됩니다.
-</details>
-
-## 10. 업데이트, 재시작, 중지
-
-### 간략 설명
-
-코드를 갱신한 뒤 이미지를 다시 빌드해 반영합니다. 컨테이너를 중지하거나 재시작할 때도 같은 Compose 파일과 `.env`를 사용합니다.
-
-### 명령어
-
-```bash
-cd /opt/holylife/backend
-git pull
-git -C /opt/holylife/frontend pull
-sudo docker compose --env-file /opt/holylife/config/.env up -d --build
-```
-
-서비스 재시작/중지/시작:
-
-```bash
-sudo docker compose --env-file /opt/holylife/config/.env restart
-sudo docker compose --env-file /opt/holylife/config/.env stop
-sudo docker compose --env-file /opt/holylife/config/.env start
-```
-
-### 자세한 설명
-
-<details>
-<summary>업데이트와 데이터 보존 설명</summary>
-
-두 저장소에서 `git pull`로 새 코드를 받은 후 `up -d --build`를 실행하면 변경된 이미지가 만들어지고 컨테이너에 적용됩니다. Git에 로컬 변경사항이 있으면 pull이 중단될 수 있으니 먼저 `git status`로 확인하세요.
-
-`stop`은 컨테이너를 멈추고, `start`는 다시 시작합니다. `restart`는 컨테이너를 재시작합니다. 업로드와 로그는 호스트 디렉터리에 저장되어 컨테이너를 재생성해도 남습니다. 다만 DB는 별도 백업이 필요합니다.
-
-DB 초기화 SQL을 일반 코드 업데이트처럼 반복 실행하지 마세요. 특히 `01_schema_drop.sql`은 데이터를 삭제할 수 있습니다. 운영 배포 전 DB 백업과 복구 절차를 준비하세요.
-</details>
-
-## 11. HTTPS와 운영 전 확인
-
-### 간략 설명
-
-이 문서의 기본 접속 방식은 HTTP입니다. 실제 서비스에 도메인과 HTTPS를 적용하려면 인증서와 Nginx의 TLS 설정을 추가해야 합니다.
-
-### 명령어
-
-```text
-기본 접속: http://서버의_공인_IP/
-도메인/HTTPS: DNS 연결, 80·443 포트 개방, TLS 인증서 및 Nginx 설정 필요
-```
-
-### 자세한 설명
-
-<details>
-<summary>실서비스 공개 전 점검 목록</summary>
-
-- 운영 DB에 필요한 테이블/시드 데이터가 준비되어 있는지 확인합니다.
-- 업로드와 로그 볼륨이 올바른 호스트 경로에 연결되었는지 확인합니다.
-- `config/.env`의 파일 권한이 제한되어 있고 실제 비밀값이 저장소에 커밋되지 않았는지 확인합니다.
-- 서버 외부에는 웹 포트만 공개하고 backend 및 DB 포트는 공개하지 않습니다.
-- 현재 백엔드 `SecurityConfig`에서 Swagger UI와 API 문서 접근을 허용합니다. 운영에서 Swagger를 비활성화할 필요가 있다면 별도 설정을 적용하세요.
-- HTTP만 사용할 경우 로그인 토큰이 암호화되지 않은 연결을 통해 전송됩니다. 외부 서비스에는 도메인과 HTTPS를 구성한 뒤 공개하세요.
-</details>
+- Docker 이미지는 재생성해도 DB, 업로드 파일, 로그는 유지됩니다. 업로드/로그는 `/opt/holylife/uploads`, `/opt/holylife/logs`에 bind mount됩니다.
+- DB 초기화나 마이그레이션 SQL은 `deploy.sh`에서 실행하지 않습니다. 운영 DB 변경은 별도 백업 후 적용합니다.
+- 프론트엔드 Docker 이미지는 `dist` 결과를 컨테이너에 포함합니다. 호스트의 `/opt/holylife/frontend` 소스 사본은 다음 빌드 입력으로 사용됩니다.
+- 외부에는 TCP `38080`만 공개하고 백엔드 `8081`과 DB `3306`은 Docker/내부 네트워크에 한정합니다.

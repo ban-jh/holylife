@@ -86,7 +86,7 @@ CREATE TABLE `BATCH_JOB_EXECUTION_PARAMS` (
   `PARAMETER_NAME` varchar(100) NOT NULL,
   `PARAMETER_TYPE` varchar(100) NOT NULL,
   `PARAMETER_VALUE` varchar(2500) DEFAULT NULL,
-  `IDENTIFYING_CHAR` char(1) NOT NULL,
+  `IDENTIFYING` char(1) NOT NULL,
   KEY `JOB_EXEC_PARAMS_FK` (`JOB_EXECUTION_ID`),
   CONSTRAINT `JOB_EXEC_PARAMS_FK` FOREIGN KEY (`JOB_EXECUTION_ID`) REFERENCES `BATCH_JOB_EXECUTION` (`JOB_EXECUTION_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -99,31 +99,6 @@ CREATE TABLE `BATCH_JOB_EXECUTION_PARAMS` (
 LOCK TABLES `BATCH_JOB_EXECUTION_PARAMS` WRITE;
 /*!40000 ALTER TABLE `BATCH_JOB_EXECUTION_PARAMS` DISABLE KEYS */;
 /*!40000 ALTER TABLE `BATCH_JOB_EXECUTION_PARAMS` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `BATCH_JOB_EXECUTION_SEQ`
---
-
-DROP TABLE IF EXISTS `BATCH_JOB_EXECUTION_SEQ`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `BATCH_JOB_EXECUTION_SEQ` (
-  `ID` bigint(20) NOT NULL,
-  `UNIQUE_KEY` char(1) NOT NULL,
-  UNIQUE KEY `UNIQUE_KEY_UN` (`UNIQUE_KEY`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `BATCH_JOB_EXECUTION_SEQ`
---
-
-LOCK TABLES `BATCH_JOB_EXECUTION_SEQ` WRITE;
-/*!40000 ALTER TABLE `BATCH_JOB_EXECUTION_SEQ` DISABLE KEYS */;
-INSERT INTO `BATCH_JOB_EXECUTION_SEQ` VALUES
-(0,'0');
-/*!40000 ALTER TABLE `BATCH_JOB_EXECUTION_SEQ` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -150,31 +125,6 @@ CREATE TABLE `BATCH_JOB_INSTANCE` (
 LOCK TABLES `BATCH_JOB_INSTANCE` WRITE;
 /*!40000 ALTER TABLE `BATCH_JOB_INSTANCE` DISABLE KEYS */;
 /*!40000 ALTER TABLE `BATCH_JOB_INSTANCE` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `BATCH_JOB_SEQ`
---
-
-DROP TABLE IF EXISTS `BATCH_JOB_SEQ`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `BATCH_JOB_SEQ` (
-  `ID` bigint(20) NOT NULL,
-  `UNIQUE_KEY` char(1) NOT NULL,
-  UNIQUE KEY `UNIQUE_KEY_UN` (`UNIQUE_KEY`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `BATCH_JOB_SEQ`
---
-
-LOCK TABLES `BATCH_JOB_SEQ` WRITE;
-/*!40000 ALTER TABLE `BATCH_JOB_SEQ` DISABLE KEYS */;
-INSERT INTO `BATCH_JOB_SEQ` VALUES
-(0,'0');
-/*!40000 ALTER TABLE `BATCH_JOB_SEQ` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -242,31 +192,6 @@ CREATE TABLE `BATCH_STEP_EXECUTION_CONTEXT` (
 LOCK TABLES `BATCH_STEP_EXECUTION_CONTEXT` WRITE;
 /*!40000 ALTER TABLE `BATCH_STEP_EXECUTION_CONTEXT` DISABLE KEYS */;
 /*!40000 ALTER TABLE `BATCH_STEP_EXECUTION_CONTEXT` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `BATCH_STEP_EXECUTION_SEQ`
---
-
-DROP TABLE IF EXISTS `BATCH_STEP_EXECUTION_SEQ`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!40101 SET character_set_client = utf8mb4 */;
-CREATE TABLE `BATCH_STEP_EXECUTION_SEQ` (
-  `ID` bigint(20) NOT NULL,
-  `UNIQUE_KEY` char(1) NOT NULL,
-  UNIQUE KEY `UNIQUE_KEY_UN` (`UNIQUE_KEY`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `BATCH_STEP_EXECUTION_SEQ`
---
-
-LOCK TABLES `BATCH_STEP_EXECUTION_SEQ` WRITE;
-/*!40000 ALTER TABLE `BATCH_STEP_EXECUTION_SEQ` DISABLE KEYS */;
-INSERT INTO `BATCH_STEP_EXECUTION_SEQ` VALUES
-(0,'0');
-/*!40000 ALTER TABLE `BATCH_STEP_EXECUTION_SEQ` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -91326,7 +91251,7 @@ CREATE TABLE `menus` (
   PRIMARY KEY (`menu_id`),
   KEY `fk_menus_parent` (`parent_id`),
   CONSTRAINT `fk_menus_parent` FOREIGN KEY (`parent_id`) REFERENCES `menus` (`menu_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=27 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='시스템 메뉴 정보 (계층형)';
+) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='시스템 메뉴 정보 (계층형)';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -91346,7 +91271,8 @@ INSERT INTO `menus` VALUES
 (23,21,'시스템','사용자 관리','USER_MANAGE','/system/users',2,4,NULL,1,1,'2026-09-18 18:57:21','2026-09-20 19:32:53'),
 (24,21,'시스템','메뉴 관리','MENU_MANAGE','/system/menus',2,2,NULL,1,1,'2026-09-18 18:57:21','2026-09-18 18:57:21'),
 (25,21,'시스템','권한 관리','PERMISSION_MANAGE','/system/permissions',2,3,NULL,1,1,'2026-09-18 18:57:21','2026-09-18 18:57:21'),
-(26,21,'시스템','공통코드','COMMON_CODE','/system/common-codes',2,4,NULL,1,1,'2026-09-18 18:57:21','2026-09-18 18:57:21');
+(26,21,'시스템','공통코드','COMMON_CODE','/system/common-codes',2,4,NULL,1,1,'2026-09-18 18:57:21','2026-09-18 18:57:21'),
+(27,21,'시스템','배치 모니터링','QT_BATCH_MONITOR','/system/batch-monitor',2,5,'📊',1,1,'2026-11-30 13:50:00','2026-11-30 13:50:00');
 /*!40000 ALTER TABLE `menus` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -91432,7 +91358,7 @@ CREATE TABLE `permissions` (
   KEY `fk_permissions_menu` (`menu_id`),
   CONSTRAINT `fk_permissions_menu` FOREIGN KEY (`menu_id`) REFERENCES `menus` (`menu_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_permissions_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`role_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=33 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='권한 그룹-메뉴 접근 권한 매핑';
+) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='권한 그룹-메뉴 접근 권한 매핑';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -91453,6 +91379,7 @@ INSERT INTO `permissions` VALUES
 (19,2,23,1,1,1,'2026-09-20 19:50:35'),
 (20,2,26,1,1,1,'2026-09-20 19:50:35'),
 (21,2,22,1,1,1,'2026-09-20 19:50:35'),
+(33,2,27,1,1,0,'2026-11-30 13:50:00'),
 (28,3,16,1,1,1,'2026-10-28 15:39:19'),
 (29,3,17,1,1,1,'2026-10-28 15:39:19'),
 (30,3,18,1,1,1,'2026-10-28 15:39:19'),
@@ -91827,21 +91754,25 @@ CREATE TABLE `users` (
 -- Dumping data for table `users`
 --
 
-LOCK TABLES `users` WRITE;
+-- LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES
-(1,'admin@holylife.local','$2a$10$sk0TF76a6vVQ1c5bFwZGtu5gTu9LZKLohg3IP8RpTVXytvZbBITfy','관리자','관리자',NULL,'SYS_ADMIN','A','gae','sum',NULL,0,0,0,0,'2026-10-28 16:20:06','2026-10-03 09:17:45','2026-10-28 16:20:06'),
-(7,'minjun@test.com','$2a$12$V7H0eihgn4O5XdN0vC3qZON/5UQrbQ0dtt6YaBXQrgRw/RyCP6yeu','김민준','민준','010-1111-1111','SYS_ADMIN','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:04','2026-09-20 19:30:04'),
-(8,'seoyeon@test.com','$2a$12$nayZlqcRgtsXq8IxBBpa8.mT7etfcfOKglHGDQd.XJySA4FSQe8Cq','이서연','서연','010-2222-2222','AGENT_DEV','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:05','2026-09-20 19:30:05'),
-(9,'jiho@test.com','$2a$12$dQz/rfAOmC04YUF3rHA61ue2LvU9YTP6U6oE2olCGNRx3EiqpXwvi','박지호','지호','010-3333-3333','AGENT_DEV','I','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:05','2026-09-20 19:30:05'),
-(10,'sua@test.com','$2a$12$vMDG7fSXJYCHZNVlLBIm6eT99s2ZbmnVHJUsrMLzd/dltVtYAbpf.','최수아','수아','010-4444-4444','SYS_ADMIN','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:06','2026-09-20 19:30:06'),
-(11,'doyun@test.com','$2a$12$tizxtOf0Hk1gOS.chEdaeurzsCVO/EWfrjVcZpE85Qjb7rCc.EWb.','정도윤','도윤','010-5555-5555','AGENT_DEV','W','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:06','2026-09-20 19:30:06');
+--INSERT INTO `users` VALUES
+--(1,'admin@holylife.local','$2a$10$sk0TF76a6vVQ1c5bFwZGtu5gTu9LZKLohg3IP8RpTVXytvZbBITfy','관리자','관리자',NULL,'SYS_ADMIN','A','gae','sum',NULL,0,0,0,0,'2026-10-28 16:20:06','2026-10-03 09:17:45','2026-10-28 16:20:06'),
+--(7,'minjun@test.com','$2a$12$V7H0eihgn4O5XdN0vC3qZON/5UQrbQ0dtt6YaBXQrgRw/RyCP6yeu','김민준','민준','010-1111-1111','SYS_ADMIN','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:04','2026-09-20 19:30:04'),
+--(8,'seoyeon@test.com','$2a$12$nayZlqcRgtsXq8IxBBpa8.mT7etfcfOKglHGDQd.XJySA4FSQe8Cq','이서연','서연','010-2222-2222','AGENT_DEV','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:05','2026-09-20 19:30:05'),
+--(9,'jiho@test.com','$2a$12$dQz/rfAOmC04YUF3rHA61ue2LvU9YTP6U6oE2olCGNRx3EiqpXwvi','박지호','지호','010-3333-3333','AGENT_DEV','I','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:05','2026-09-20 19:30:05'),
+--(10,'sua@test.com','$2a$12$vMDG7fSXJYCHZNVlLBIm6eT99s2ZbmnVHJUsrMLzd/dltVtYAbpf.','최수아','수아','010-4444-4444','SYS_ADMIN','A','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:06','2026-09-20 19:30:06'),
+--(11,'doyun@test.com','$2a$12$tizxtOf0Hk1gOS.chEdaeurzsCVO/EWfrjVcZpE85Qjb7rCc.EWb.','정도윤','도윤','010-5555-5555','AGENT_DEV','W','gae','duranno',NULL,0,0,0,0,NULL,'2026-09-20 19:30:06','2026-09-20 19:30:06');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
-UNLOCK TABLES;
+--UNLOCK TABLES;
 
 --
 -- Dumping routines for database 'holylife'
 --
+-- Spring Batch 6 uses MariaDB SEQUENCE objects, not legacy *_SEQ tables.
+CREATE SEQUENCE `BATCH_JOB_INSTANCE_SEQ` START WITH 1 MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB;
+CREATE SEQUENCE `BATCH_JOB_EXECUTION_SEQ` START WITH 1 MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB;
+CREATE SEQUENCE `BATCH_STEP_EXECUTION_SEQ` START WITH 1 MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

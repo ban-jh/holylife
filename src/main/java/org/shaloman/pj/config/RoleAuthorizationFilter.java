@@ -29,7 +29,9 @@ public class RoleAuthorizationFilter extends OncePerRequestFilter {
         "/api/roles",
         "/api/permissions",
         "/api/group-codes",
-        "/api/common-codes"
+        "/api/common-codes",
+        "/api/qt/crawl",
+        "/api/qt/batch"
     );
 
     // /api/menus 하위 경로 중 SYS_ADMIN만 접근 (tree 제외)

@@ -19,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Spring Batch 설정 (Spring Batch 5.x/6.x API).
@@ -27,6 +28,8 @@ import java.time.LocalDate;
 @Slf4j
 @Configuration
 public class BatchConfig {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     /**
      * JDBC 기반 JobRepository (배치 메타데이터를 DB에 영속화).
@@ -65,21 +68,21 @@ public class BatchConfig {
     public Tasklet qtCrawlTasklet(QtCrawlService qtCrawlService,
                                   QtDailyMapper qtDailyMapper) {
         return (contribution, chunkContext) -> {
-            LocalDate today = LocalDate.now();
-            log.info("Batch tasklet 실행: 큐티 크롤링 날짜={}", today);
+            LocalDate today = jobDate(chunkContext);
+            log.info("Batch tasklet 실행: 생명의 삶 QT 크롤링 날짜={}", today);
 
             QtDaily qt = qtCrawlService.crawlQt(today);
-            if (qt != null) {
+            if (isComplete(qt)) {
                 int rows = qtDailyMapper.upsert(qt);
                 log.info("Batch tasklet 완료: upsert {}행, date={}", rows, today);
             } else {
-                log.warn("Batch tasklet: 큐티 크롤링 결과가 null입니다. date={}", today);
+                throw new IllegalStateException("생명의 삶 QT 결과에 제목, 본문 참조 또는 성경 본문이 없습니다. date=" + today);
             }
             return RepeatStatus.FINISHED;
         };
     }
 
-    // ==================== 생명의삶 (SUM) 큐티 크롤링 ====================
+    // ==================== 매일성경 (SUM) 큐티 크롤링 ====================
 
     @Bean
     public Job qtSumCrawlJob(JobRepository jobRepository, Step qtSumCrawlStep) {
@@ -101,17 +104,29 @@ public class BatchConfig {
     public Tasklet qtSumCrawlTasklet(QtCrawlService qtCrawlService,
                                      QtDailyMapper qtDailyMapper) {
         return (contribution, chunkContext) -> {
-            LocalDate today = LocalDate.now();
-            log.info("Batch tasklet 실행: SUM 큐티 크롤링 날짜={}", today);
+            LocalDate today = jobDate(chunkContext);
+            log.info("Batch tasklet 실행: 매일성경 QT 크롤링 날짜={}", today);
 
             QtDaily qt = qtCrawlService.crawlSum(today);
-            if (qt != null) {
+            if (isComplete(qt)) {
                 int rows = qtDailyMapper.upsert(qt);
-                log.info("Batch tasklet 완료: SUM upsert {}행, date={}", rows, today);
+                log.info("Batch tasklet 완료: 매일성경 upsert {}행, date={}", rows, today);
             } else {
-                log.warn("Batch tasklet: SUM 큐티 크롤링 결과가 null입니다. date={}", today);
+                throw new IllegalStateException("매일성경 QT 결과에 제목, 본문 참조 또는 성경 본문이 없습니다. date=" + today);
             }
             return RepeatStatus.FINISHED;
         };
+    }
+
+    private LocalDate jobDate(org.springframework.batch.core.scope.context.ChunkContext chunkContext) {
+        Object date = chunkContext.getStepContext().getJobParameters().get("job.date");
+        return date != null ? LocalDate.parse(date.toString()) : LocalDate.now(SEOUL);
+    }
+
+    private boolean isComplete(QtDaily qt) {
+        return qt != null
+                && qt.getTitle() != null && !qt.getTitle().isBlank()
+                && qt.getBibleRef() != null && !qt.getBibleRef().isBlank()
+                && qt.getBibleText() != null && !qt.getBibleText().isBlank();
     }
 }

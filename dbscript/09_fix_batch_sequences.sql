@@ -1,0 +1,65 @@
+-- Spring Batch 6 / MariaDB sequence migration
+-- Run against the application database while no batch job is running.
+-- Back up the database first. Batch execution history is preserved; only the
+-- old sequence counters (or existing sequence objects) are recreated.
+
+-- Job instance IDs
+SET @next_batch_id = (SELECT COALESCE(MAX(JOB_INSTANCE_ID), 0) + 1 FROM BATCH_JOB_INSTANCE);
+SET @batch_object_type = (SELECT TABLE_TYPE FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'BATCH_JOB_INSTANCE_SEQ' LIMIT 1);
+SET @batch_ddl = CASE @batch_object_type
+  WHEN 'BASE TABLE' THEN 'DROP TABLE `BATCH_JOB_INSTANCE_SEQ`'
+  WHEN 'SEQUENCE' THEN 'DROP SEQUENCE `BATCH_JOB_INSTANCE_SEQ`'
+  ELSE 'SELECT 1'
+END;
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+SET @batch_ddl = CONCAT('CREATE SEQUENCE `BATCH_JOB_INSTANCE_SEQ` START WITH ', @next_batch_id,
+  ' MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB');
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+
+-- Job execution IDs
+SET @next_batch_id = (SELECT COALESCE(MAX(JOB_EXECUTION_ID), 0) + 1 FROM BATCH_JOB_EXECUTION);
+SET @batch_object_type = (SELECT TABLE_TYPE FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'BATCH_JOB_EXECUTION_SEQ' LIMIT 1);
+SET @batch_ddl = CASE @batch_object_type
+  WHEN 'BASE TABLE' THEN 'DROP TABLE `BATCH_JOB_EXECUTION_SEQ`'
+  WHEN 'SEQUENCE' THEN 'DROP SEQUENCE `BATCH_JOB_EXECUTION_SEQ`'
+  ELSE 'SELECT 1'
+END;
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+SET @batch_ddl = CONCAT('CREATE SEQUENCE `BATCH_JOB_EXECUTION_SEQ` START WITH ', @next_batch_id,
+  ' MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB');
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+
+-- Step execution IDs
+SET @next_batch_id = (SELECT COALESCE(MAX(STEP_EXECUTION_ID), 0) + 1 FROM BATCH_STEP_EXECUTION);
+SET @batch_object_type = (SELECT TABLE_TYPE FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'BATCH_STEP_EXECUTION_SEQ' LIMIT 1);
+SET @batch_ddl = CASE @batch_object_type
+  WHEN 'BASE TABLE' THEN 'DROP TABLE `BATCH_STEP_EXECUTION_SEQ`'
+  WHEN 'SEQUENCE' THEN 'DROP SEQUENCE `BATCH_STEP_EXECUTION_SEQ`'
+  ELSE 'SELECT 1'
+END;
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+SET @batch_ddl = CONCAT('CREATE SEQUENCE `BATCH_STEP_EXECUTION_SEQ` START WITH ', @next_batch_id,
+  ' MINVALUE 1 MAXVALUE 9223372036854775806 INCREMENT BY 1 NOCACHE NOCYCLE ENGINE=InnoDB');
+PREPARE batch_stmt FROM @batch_ddl;
+EXECUTE batch_stmt;
+DEALLOCATE PREPARE batch_stmt;
+
+-- Confirm MariaDB recognizes all three as SEQUENCE objects.
+SELECT TABLE_NAME, TABLE_TYPE
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME IN ('BATCH_JOB_INSTANCE_SEQ', 'BATCH_JOB_EXECUTION_SEQ', 'BATCH_STEP_EXECUTION_SEQ')
+ORDER BY TABLE_NAME;

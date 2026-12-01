@@ -1,242 +1,259 @@
-# 운영 매뉴얼 (Operations)
+# 운영 매뉴얼
 
-> 최종 갱신: 2026-11-11
-> 대상: 서버 운영 담당자
+> 최종 갱신: 2026-11-30
+> 대상: 운영 서버 관리자
+> 서버 배포 방식: Git `main` 갱신 후 Docker Compose 빌드·배포
 
 ---
 
-## 1. 시스템 구성
+## 1. 운영 구성
 
-```
-[사용자 브라우저]
-      │ HTTP :38080
-      ▼
-[Nginx]  root /opt/holylife/holylifeView
-      │  /api, /uploads, /swagger-ui → proxy_pass
-      ▼ HTTP :38081
-[Spring Boot 4.0]  (systemd: holylife)
-      │  JDBC
-      ▼
-[MariaDB 10.11]  :3306  (DB: holylife)
-```
+운영 서버에는 Git 저장소 두 개와 Docker Compose가 있습니다. 브라우저 요청은 프론트엔드 Nginx 컨테이너가 받고, `/api` 요청은 Docker 내부 네트워크를 통해 백엔드 컨테이너로 전달합니다. MariaDB는 기존 운영 DB를 사용하며 Docker로 새로 만들지 않습니다.
 
-| 항목 | 값 |
-|------|-----|
+| 구분 | 값 |
+|---|---|
 | 서버 OS | Ubuntu 24.04 LTS |
-| 내부 IP | 192.168.2.15 |
-| 웹 포트 | **38080** (Nginx) |
-| 백엔드 포트 | **38081** (Spring Boot) |
-| DB | MariaDB `holylife` (3306) |
+| 서버 작업 계정 | `holylife` (외부 SSH 직접 로그인 금지) |
+| 백엔드 저장소 | `/opt/holylife/backend` |
+| 프론트엔드 저장소 | `/opt/holylife/frontend` |
+| 운영 환경 변수 | `/opt/holylife/config/.env` |
+| 업로드 보관 | `/opt/holylife/uploads` |
+| 백엔드 로그 보관 | `/opt/holylife/logs` |
+| Compose 파일 | `/opt/holylife/backend/docker-compose.yml` |
+| 외부 공개 포트 | TCP `38080` |
+| 프론트엔드 컨테이너 포트 | `8080` |
+| 백엔드 컨테이너 포트 | `8081` (Docker 내부 전용) |
+| 데이터베이스 | 별도 MariaDB, DB명 `holylife` |
+
+서버에는 기존 SSH 허용 계정으로 접속한 다음 `sudo -iu holylife`로 전환합니다. 배포 스크립트는 Compose 명령에 `sudo`를 사용합니다.
 
 ---
 
-## 2. 배포 경로
+## 2. 브랜치와 배포 흐름
 
-| 구분 | 경로 |
-|------|------|
-| 애플리케이션 JAR | `/opt/holylife/holylife-0.0.1.jar` |
-| 운영 설정 | `/opt/holylife/config/application-prod.yml` |
-| 프론트 정적 파일 | `/opt/holylife/holylifeView/` |
-| 업로드 파일 | `/opt/holylife/uploads/pbs/` |
-| 로그 | `/opt/holylife/logs/holylife.log` |
-| PID | `/opt/holylife/logs/holylife.pid` |
-| 운영 스크립트 | `/opt/holylife/sh/` |
+개발은 두 저장소의 `dev` 브랜치에서 진행합니다. 운영 서버에는 `main` 브랜치만 배포합니다.
 
-**스크립트**
-| 파일 | 용도 |
-|------|------|
-| `start.sh` | 기동 (dev 프로파일, config 추가 로드) |
-| `stop.sh` | PID 기반 종료 |
-| `restart.sh` | 재시작 |
-| `watchdog.sh` | 1분 주기 생존 확인·자동 재기동 (crontab) |
-| `deploy-backend.sh` | JAR 빌드/복사/재시작 |
-| `deploy-frontend.sh` | 프론트 빌드/복사/reload |
+1. 개발 완료 코드를 원격 `dev`에 푸시합니다.
+2. 검토 후 `dev`를 `main`에 병합하고 원격 `main`에 푸시합니다.
+3. 서버에서 배포 스크립트를 실행합니다.
+4. 스크립트가 두 저장소의 `main`을 fast-forward 방식으로 갱신하고 Docker 이미지를 빌드해 컨테이너를 교체합니다.
 
-**소스 경로**
-- 백엔드: `/home/jhban/holylife/holylife` (branch `dev`)
-- 프론트: `/home/jhban/holylife/holylifeView` (branch `main`)
+Git에 푸시하는 것만으로 서버가 자동 갱신되지는 않습니다. 서버에서 배포 스크립트를 실행해야 운영에 반영됩니다.
 
 ---
 
-## 3. 서비스 관리
+## 3. 최초 설치 후 준비
+
+최초 1회만 진행합니다. 이미 저장소와 설정이 준비되어 있으면 이 절은 건너뛰고 4절의 배포를 실행합니다.
+
+`holylife` 계정으로 전환한 셸에서 저장소와 데이터 디렉터리를 준비합니다.
 
 ```bash
-# 상태
-sudo systemctl status holylife
-ps -eo pid,args | grep '[h]olylife-0.0.1.jar'
-
-# 시작 / 중지 / 재시작
-sudo systemctl start holylife
-sudo systemctl stop holylife
-sudo systemctl restart holylife
-
-# 스크립트 직접 사용
-sudo /opt/holylife/sh/start.sh
-sudo /opt/holylife/sh/stop.sh
+sudo mkdir -p /opt/holylife
+sudo chown holylife:holylife /opt/holylife
+cd /opt/holylife
+git clone -b main https://github.com/ban-jh/holylife.git backend
+git clone -b main https://github.com/ban-jh/holylifeView.git frontend
+mkdir -p /opt/holylife/config /opt/holylife/uploads /opt/holylife/logs
 ```
 
-> ⚠️ `Type=forking` + `Restart=no` 구성입니다.
-> `systemctl is-active`가 `failed`로 보여도 실제 프로세스가 살아 있을 수 있으므로 **프로세스와 포트를 함께 확인**하세요.
+`/opt/holylife/config/.env`에 DB 접속 정보와 JWT 키를 설정합니다. 이 파일은 Git에 넣지 않습니다.
 
-### 헬스 체크
+```dotenv
+DB_HOST=호스트에서_접근할_DB주소
+DB_PORT=3306
+DB_NAME=holylife
+DB_USERNAME=DB계정
+DB_PASSWORD=DB비밀번호
+JWT_SECRET=충분히_긴_임의의_문자열
+```
+
 ```bash
-curl -o /dev/null -w "%{http_code}\n" http://localhost:38081/api/pbs/folders   # 200
-curl -o /dev/null -w "%{http_code}\n" http://localhost:38080/dashboard          # 200
-ss -ltnp | grep -E '38080|38081'
+chmod 600 /opt/holylife/config/.env
+```
+
+DB 호스트가 서버 자체에서 실행되는 MariaDB라면 컨테이너에서 연결할 수 있는 주소를 설정해야 합니다. `127.0.0.1`은 컨테이너 자신을 가리키므로 호스트의 MariaDB 접속 주소로 사용할 수 없습니다.
+
+Docker와 Compose가 준비되어 있지 않은 서버는 [설치 및 최초 구성 안내서](./operation.md)를 먼저 따릅니다.
+
+---
+
+## 4. 운영 배포
+
+### 명령어
+
+서버의 허용된 SSH 계정으로 접속한 다음 `holylife` 계정으로 전환합니다.
+
+```bash
+sudo -iu holylife
+cd /opt/holylife/backend
+bash deploy.sh
+```
+
+성공하면 마지막에 컨테이너 상태와 접속 주소가 출력됩니다.
+
+### 스크립트가 하는 일
+
+`deploy.sh`는 다음을 순서대로 수행합니다.
+
+1. 백엔드/프론트엔드 저장소와 `/opt/holylife/config/.env`가 있는지 확인합니다.
+2. 두 저장소가 `main` 브랜치인지 확인합니다.
+3. 저장소에 커밋되지 않은 변경이나 추적되지 않는 파일이 있으면 배포를 중단합니다.
+4. 백엔드와 프론트엔드에서 각각 `git pull --ff-only origin main`을 실행합니다.
+5. Compose 설정을 검증하고 두 Docker 이미지를 빌드한 뒤 컨테이너를 기동합니다.
+6. 두 컨테이너가 실행 중이고 서버 내부에서 `http://127.0.0.1:38080/` 응답이 오는지 확인합니다.
+
+스크립트가 저장소를 자동으로 초기화하거나 로컬 변경사항을 삭제하지 않습니다. 중단 메시지가 나오면 해당 저장소의 상태를 먼저 확인하고 원인을 해결한 다음 다시 실행합니다. 배포 중 컨테이너가 교체되므로 짧은 연결 중단이 발생할 수 있습니다.
+
+---
+
+## 5. 배포 상태와 로그 확인
+
+### 컨테이너 상태
+
+```bash
+cd /opt/holylife/backend
+sudo docker compose --env-file /opt/holylife/config/.env ps
+```
+
+`holylife-backend`와 `holylife-frontend`가 `Up` 상태인지 확인합니다.
+
+### 웹 응답 확인
+
+```bash
+curl -I http://127.0.0.1:38080/
+```
+
+`HTTP/1.1 200 OK` 응답이 오면 서버 내부에서 웹 페이지에 접근할 수 있습니다. 외부 접속은 `http://서버공인IP:38080/`로 확인합니다.
+
+### 로그 확인
+
+```bash
+cd /opt/holylife/backend
+sudo docker compose --env-file /opt/holylife/config/.env logs --tail=100 backend
+sudo docker compose --env-file /opt/holylife/config/.env logs --tail=100 frontend
+```
+
+백엔드 로그를 계속 보려면 다음 명령을 실행하고, 로그 보기만 끝내려면 `Ctrl+C`를 누릅니다. 컨테이너는 계속 실행됩니다.
+
+```bash
+sudo docker compose --env-file /opt/holylife/config/.env logs -f backend
 ```
 
 ---
 
-## 4. 배포 절차
+## 6. 재시작과 중지
 
-### 4.1 백엔드
+모든 명령은 `/opt/holylife/backend`에서 실행합니다.
+
 ```bash
-cd /home/jhban/holylife/holylife
-./mvnw clean package -DskipTests
+cd /opt/holylife/backend
 
-# 1) 반드시 먼저 종료 (실행 중 JAR 덮어쓰기 금지)
-sudo /opt/holylife/sh/stop.sh
-for i in $(seq 1 20); do ss -ltn | grep -q 38081 || break; sleep 1; done
+# 컨테이너 재시작
+sudo docker compose --env-file /opt/holylife/config/.env restart
 
-# 2) 교체 및 기동
-sudo cp target/holylife-0.0.1-SNAPSHOT.jar /opt/holylife/holylife-0.0.1.jar
-sudo rm -f /opt/holylife/logs/holylife.pid
-sudo /opt/holylife/sh/start.sh
+# 중지
+sudo docker compose --env-file /opt/holylife/config/.env stop
 
-# 3) 확인
-sleep 8; curl -o /dev/null -w "%{http_code}\n" http://localhost:38081/api/pbs/folders
+# 다시 시작
+sudo docker compose --env-file /opt/holylife/config/.env start
 ```
 
-> 실행 중인 JAR을 덮어쓰면 `ClassNotFoundException`(logback 등)으로 기동 실패합니다.
-> 이 경우 프로세스를 완전히 종료한 뒤 다시 복사하세요.
-
-### 4.2 프론트엔드
-```bash
-cd /home/jhban/holylife/holylifeView
-npm run build
-sudo rm -rf /opt/holylife/holylifeView/*
-sudo cp -r dist/* /opt/holylife/holylifeView/
-sudo nginx -s reload
-curl -o /dev/null -w "%{http_code}\n" http://localhost:38080/dashboard
-```
-- `index.html`은 no-cache 설정 → 배포 즉시 반영
+코드 변경이 없는 재시작에는 `restart`를 사용합니다. 코드 갱신과 이미지 재빌드가 필요하면 4절의 `bash deploy.sh`를 실행합니다.
 
 ---
 
-## 5. QT 자동 수집 배치
+## 7. QT 배치 확인
 
 | Job | 대상 | 스케줄 |
-|-----|------|--------|
-| `qtCrawlJob` | 생명의삶(duranno) | 매일 04:00 |
-| `qtSumCrawlJob` | SUM | 매일 04:05 |
+|---|---|---|
+| `qtCrawlJob` | 생명의삶 (duranno) | 매일 04:00 |
+| `qtSumCrawlJob` | 매일성경 (SUM) | 매일 04:05 |
 
-### 수동 실행
+두 배치는 `Asia/Seoul` 시간대를 사용합니다. 배치 모니터링 메뉴와 SYS_ADMIN 권한을 기존 DB에 최초 한 번 등록하려면 다음 SQL을 실행합니다.
+
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:38081/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@holylife.local","password":"<비밀번호>"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
-
-curl -X POST "http://localhost:38081/api/qt/crawl?source=all&date=$(date +%F)" \
-  -H "Authorization: Bearer $TOKEN"
+cd /opt/holylife/backend
+mariadb -u DB계정 -p holylife < dbscript/08_qt_batch_monitor.sql
 ```
 
-### 실행 이력 확인
+관리자 계정에서 로그아웃한 뒤 다시 로그인하면 **시스템 관리 > 배치 모니터링** 메뉴를 확인할 수 있습니다. 화면에서는 배치 실행 상태를 조회하고 수동 실행할 수 있습니다. 매일성경은 현재 오늘의 본문만 가져올 수 있습니다.
+
+실행 이력 확인 SQL:
+
 ```sql
 SELECT JOB_INSTANCE_ID, JOB_NAME, JOB_KEY FROM BATCH_JOB_INSTANCE;
-SELECT JOB_EXECUTION_ID, STATUS, EXIT_CODE, CREATE_TIME, END_TIME FROM BATCH_JOB_EXECUTION ORDER BY 1 DESC;
-SELECT STEP_NAME, STATUS, READ_COUNT, WRITE_COUNT FROM BATCH_STEP_EXECUTION ORDER BY 1 DESC;
-SELECT qt_date, source, LEFT(title,40) FROM qt_daily ORDER BY qt_date DESC LIMIT 10;
+SELECT JOB_EXECUTION_ID, STATUS, EXIT_CODE, CREATE_TIME, END_TIME
+FROM BATCH_JOB_EXECUTION ORDER BY JOB_EXECUTION_ID DESC;
+SELECT STEP_NAME, STATUS, READ_COUNT, WRITE_COUNT
+FROM BATCH_STEP_EXECUTION ORDER BY STEP_EXECUTION_ID DESC;
 ```
 
-### 장애 시 확인 순서
-1. `qt_daily`에 오늘 데이터가 있는가
-2. `BATCH_JOB_EXECUTION`에 오늘 실행 기록이 있는가
-   - 기록 없음 → 스케줄러 미실행/앱 재시작 상태
-   - `FAILED` → `BATCH_STEP_EXECUTION.EXIT_MESSAGE` 확인
-3. 로그: `grep -i "qt\|batch" /opt/holylife/logs/holylife.log | tail -50`
-4. 수동 실행으로 재현 → 사이트 구조 변경(셀렉터) 여부 확인
-
-> Spring Batch 6는 네이티브 `SEQUENCE`를 사용합니다. `BATCH_JOB_SEQ` 같은 테이블 시퀀스를 만들면 동작하지 않습니다.
+실행 오류가 발생하면 백엔드 로그와 `BATCH_JOB_EXECUTION.EXIT_MESSAGE`를 확인합니다.
 
 ---
 
-## 6. 로그
+## 8. 데이터베이스 운영
 
-| 로그 | 경로 |
-|------|------|
-| 애플리케이션 | `/opt/holylife/logs/holylife.log` |
-| Nginx access | `/var/log/nginx/access.log` |
-| Nginx error | `/var/log/nginx/error.log` |
-
-```bash
-tail -f /opt/holylife/logs/holylife.log
-grep -i "error\|exception" /opt/holylife/logs/holylife.log | tail -30
-```
-
----
-
-## 7. DB 운영
+애플리케이션 컨테이너를 재생성해도 별도 MariaDB 데이터는 유지됩니다. DB 백업은 Docker 배포와 별도로 정기 수행합니다.
 
 ### 접속
+
 ```bash
-mysql -u shaloman -p holylife
+mariadb -u DB계정 -p holylife
 ```
 
 ### 백업
+
 ```bash
-mkdir -p /home/jhban/backup
-mysqldump -u shaloman -p --default-character-set=utf8mb4 \
+mkdir -p /home/holylife/backup
+mariadb-dump -u DB계정 -p --default-character-set=utf8mb4 \
   --single-transaction --routines holylife \
-  | gzip > /home/jhban/backup/holylife_$(date +%Y%m%d_%H%M).sql.gz
+  | gzip > /home/holylife/backup/holylife_$(date +%Y%m%d_%H%M).sql.gz
 ```
 
 ### 복구
+
 ```bash
-gunzip -c holylife_YYYYMMDD_HHMM.sql.gz | mysql -u shaloman -p holylife
+gunzip -c /home/holylife/backup/holylife_YYYYMMDD_HHMM.sql.gz \
+  | mariadb -u DB계정 -p holylife
 ```
 
-### 주요 확인 쿼리
-```sql
-SELECT COUNT(*) FROM users;
-SELECT COUNT(*) FROM bible_books;                    -- 약 9만 절
-SELECT source, COUNT(*), MAX(qt_date) FROM qt_daily GROUP BY source;
-SELECT status, COUNT(*) FROM pbs_page GROUP BY status;
-```
+DB 복구는 기존 데이터를 덮어쓸 수 있으므로 대상 DB와 백업 파일을 먼저 확인합니다.
 
 ---
 
-## 8. 장애 대응 (Troubleshooting)
+## 9. 장애 대응
 
-| 증상 | 원인 | 조치 |
-|------|------|------|
-| 기동 실패 `ClassNotFoundException` | 실행 중 JAR 덮어씀 | 프로세스 완전 종료 후 JAR 재복사 |
-| `Port 38081 was already in use` | 이전 프로세스 잔존 | `ss -ltnp \| grep 38081` → PID kill → PID 파일 삭제 후 기동 |
-| 프론트에서 403 (CORS) | 허용 origin 누락 | `SecurityConfig`의 `setAllowedOriginPatterns` 확인 |
-| 401 반복 | JWT 만료(24h) | 재로그인 |
-| 500 `/api/...` | 대상 테이블/컬럼 불일치 | 로그의 SQL 예외 확인, ERD와 대조 |
-| 대시보드 전체 빈 화면 | 한 API 500 → `Promise.all` 실패 | 네트워크 탭에서 실패 API 확인 |
-| 배치 미실행 | 앱 미기동/스케줄 누락 | 5장 절차로 확인 |
-| 이미지 업로드 실패 | MIME/용량 제한 | 10MB·허용 형식 확인 |
+| 증상 | 우선 확인할 내용 |
+|---|---|
+| `main`이 아니라고 배포 중단 | 두 저장소에서 `git -C /opt/holylife/backend branch --show-current`와 frontend 경로를 확인 |
+| 로컬 변경사항 때문에 중단 | 각 저장소에서 `git status`; 변경 내용을 확인하고 커밋/백업 후 다시 실행 |
+| `git pull` 인증 실패 | 서버의 `origin` 접근 권한과 SSH deploy key 또는 HTTPS 자격증명 확인 |
+| Docker 빌드/기동 실패 | Compose 상태와 backend/frontend 로그 확인 |
+| `.env` 변수 누락 | `/opt/holylife/config/.env`의 `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` 확인 |
+| 외부에서 접속 거부 | 공유기/방화벽에서 TCP `38080` 포워딩 및 허용 여부, 프론트 컨테이너 상태 확인 |
+| 웹은 열리지만 API 실패 | 프론트 Nginx의 `backend:8081` 프록시 설정과 backend 로그 확인 |
+| DB 접속 오류 | DB 주소/계정, 컨테이너에서 DB 서버까지의 네트워크/방화벽 확인 |
+| 이미지 업로드 후 파일이 사라짐 | Compose 볼륨 `../uploads:/opt/holylife/uploads`와 호스트 디렉터리 확인 |
+| 배치 실패 | 모니터 화면의 실행 이력과 백엔드 로그 확인 |
 
----
-
-## 9. 보안 점검
-
-- [ ] `JWT_SECRET`이 코드에 하드코딩되지 않았는가 (운영은 환경변수)
-- [ ] DB 계정이 `0.0.0.0` 바인딩이면 외부 노출 여부 확인 → 내부망이면 `127.0.0.1` 권장
-- [ ] 방화벽(ufw) 정책 확인 — 현재 비활성 상태
-- [ ] CORS 허용 origin이 운영 도메인만인가 (앱 사용 시 `https://localhost` 포함)
-- [ ] 앱 WebView에서 HTTP API 호출 시 Mixed Content 차단 여부 확인 (`androidScheme`)
-- [ ] 업로드 디렉터리 실행 권한 없음
-- [ ] 관리자 계정 비밀번호 정기 변경
-- [ ] Swagger 운영 노출 여부 결정 (`springdoc.swagger-ui.enabled`)
+Compose의 전체 설정 출력에는 환경 값이 표시될 수 있습니다. `docker compose config` 결과나 `.env` 파일을 외부에 그대로 공유하지 마세요.
 
 ---
 
 ## 10. 정기 점검
 
-| 주기 | 항목 |
-|------|------|
-| 일 | QT 배치 수집 결과 (`qt_daily`) |
-| 주 | 디스크 사용량, 로그 크기, 업로드 용량 |
-| 월 | DB 백업 파일 검증, 계정/권한 점검, 보안 패치 |
+| 주기 | 점검 항목 |
+|---|---|
+| 매일 | `docker compose ps`, 배치 모니터의 실행 결과, 애플리케이션 오류 로그 |
+| 매주 | 디스크 사용량, Docker 이미지/컨테이너 사용량, 업로드 및 로그 용량 |
+| 매월 | DB 백업 파일과 복구 절차, Git 원격 접근 키, 사용자/권한, Ubuntu 보안 업데이트 |
+
+```bash
+df -h
+sudo docker system df
+du -sh /opt/holylife/uploads /opt/holylife/logs
+```
+
+Docker 공간이 부족하다고 해서 운영 중인 이미지나 볼륨을 무조건 삭제하지 마세요. 먼저 사용량을 확인하고, DB/업로드 백업 여부를 확인한 뒤 정리합니다.

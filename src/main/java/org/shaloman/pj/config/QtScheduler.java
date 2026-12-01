@@ -9,6 +9,9 @@ import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+
 /**
  * 큐티 크롤링 배치 잡 스케줄러.
  * 매일 새벽 4시에 qtCrawlJob을 실행한다.
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class QtScheduler {
 
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final JobLauncher jobLauncher;
     private final Job qtCrawlJob;
     private final Job qtSumCrawlJob;
@@ -26,10 +31,10 @@ public class QtScheduler {
      * 매일 04:00에 Duranno 큐티 크롤링 배치 실행.
      * cron: 초 분 시 일 월 요일
      */
-    @Scheduled(cron = "0 0 4 * * ?")
+    @Scheduled(cron = "0 0 4 * * ?", zone = "Asia/Seoul")
     public void runQtCrawlJob() {
         try {
-            String today = java.time.LocalDate.now().toString();
+            String today = LocalDate.now(SEOUL).toString();
             JobParameters params = new JobParametersBuilder()
                     .addString("job.type", "duranno")
                     .addString("job.date", today)
@@ -37,8 +42,8 @@ public class QtScheduler {
                     .addLong("run.id", System.currentTimeMillis())
                     .toJobParameters();
             log.info("QT 크롤링 배치 잡 시작 (Duranno) date={}", today);
-            jobLauncher.run(qtCrawlJob, params);
-            log.info("QT 크롤링 배치 잡 완료 (Duranno)");
+            var execution = jobLauncher.run(qtCrawlJob, params);
+            log.info("QT 크롤링 배치 잡 종료 (생명의 삶) status={}, date={}", execution.getStatus(), today);
         } catch (Exception e) {
             log.error("QT 크롤링 배치 잡 실패 (Duranno): {}", e.getMessage(), e);
         }
@@ -48,10 +53,10 @@ public class QtScheduler {
      * 매일 04:05에 생명의삶(SUM) 큐티 크롤링 배치 실행.
      * Duranno 크롤링 5분 후 실행.
      */
-    @Scheduled(cron = "0 5 4 * * ?")
+    @Scheduled(cron = "0 5 4 * * ?", zone = "Asia/Seoul")
     public void runQtSumCrawlJob() {
         try {
-            String today = java.time.LocalDate.now().toString();
+            String today = LocalDate.now(SEOUL).toString();
             JobParameters params = new JobParametersBuilder()
                     .addString("job.type", "sum")
                     .addString("job.date", today)
@@ -59,8 +64,8 @@ public class QtScheduler {
                     .addLong("run.id", System.currentTimeMillis())
                     .toJobParameters();
             log.info("QT 크롤링 배치 잡 시작 (SUM) date={}", today);
-            jobLauncher.run(qtSumCrawlJob, params);
-            log.info("QT 크롤링 배치 잡 완료 (SUM)");
+            var execution = jobLauncher.run(qtSumCrawlJob, params);
+            log.info("QT 크롤링 배치 잡 종료 (매일성경) status={}, date={}", execution.getStatus(), today);
         } catch (Exception e) {
             log.error("QT 크롤링 배치 잡 실패 (SUM): {}", e.getMessage(), e);
         }

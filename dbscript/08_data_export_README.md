@@ -1,0 +1,59 @@
+# 08_data_export.sql.gz — holylife 데이터 이전용 덤프
+
+holylife(Faith Pathway)의 **현재 운영 데이터를 다른 서버로 이전**할 때 사용하는 TRUNCATE + INSERT 덤프입니다.
+
+## 포함 테이블 (업무 23개)
+
+| 구분 | 테이블 |
+|------|--------|
+| 계정·권한 | `users`, `roles`, `user_roles`, `permissions` |
+| 시스템 | `menus`, `group_codes`, `common_codes` |
+| 성경 | `bible_versions`, `bible_books` |
+| QT | `qts`, `qt_daily`, `qt_tags`, `reading_notes` |
+| 설교 | `sermons`, `sermon_tags` |
+| PBS | `pbs_folder`, `pbs_page`, `pbs_page_section`, `pbs_reference`, `pbs_tag_map` |
+| 태그·자료 | `tags`, `reference_resources` |
+
+**제외**: Spring Batch 메타 9개(`BATCH_*`) — `dbscript/05_schema_batch.sql` 로 재생성됩니다.
+
+## 복원 절차
+
+1) 스키마 생성 (대상 DB가 비어 있는 경우)
+
+```bash
+mysql -u <user> -p -e "CREATE DATABASE IF NOT EXISTS holylife CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+for f in 01_schema_drop.sql 02_schema_system.sql 03_schema_content.sql 04_schema_bible.sql \
+         05_schema_batch.sql 06_seed_data.sql 07_indexes.sql; do
+  mysql --default-character-set=utf8mb4 -u <user> -p holylife < "dbscript/$f"
+done
+```
+
+> `01_schema_drop.sql` 은 기존 객체를 삭제하므로 **빈 DB에서만** 실행하세요.
+
+2) 데이터 적재 (기존 데이터는 TRUNCATE 후 삽입)
+
+```bash
+gunzip -c dbscript/08_data_export.sql.gz \
+  | mysql --default-character-set=utf8mb4 -u <user> -p holylife
+```
+
+3) 확인
+
+```sql
+SELECT COUNT(*) FROM users;         -- 6
+SELECT COUNT(*) FROM bible_books;   -- 90,878
+SELECT COUNT(*) FROM qt_daily;      -- 40
+SELECT COUNT(*) FROM pbs_page;      -- 8
+```
+
+## 덤프 시점
+
+- 생성: 2026-11-30 (Asia/Seoul)
+- `--single-transaction` 으로 일관된 스냅샷
+- users 6 · bible_books 90,878 · bible_versions 6 · qt_daily 40 · sermons 2 · pbs_page 8
+- 임시 DB(`holylife_import_test`)에 복원해 건수 일치 확인
+- 관리자 계정: `admin@holylife.local` (비밀번호 해시 포함 — 이전 후 변경 권장)
+
+## 파일 크기
+
+평문 약 14MB → gzip **4.7MB**

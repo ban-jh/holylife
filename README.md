@@ -233,21 +233,55 @@ SELECT JOB_EXECUTION_ID, STATUS, EXIT_CODE, CREATE_TIME FROM BATCH_JOB_EXECUTION
 
 ## 8. 빌드 및 실행
 
+로컬 실행은 프로젝트 루트의 `.env`에서 DB 접속 정보와 JWT 키를 읽습니다. 처음 실행할 때 예시 파일을 복사하고 로컬 MariaDB 정보에 맞게 `.env`를 수정하세요.
+
 ```bash
-# 개발 프로파일 (기본)
+# .env가 아직 없을 때만 생성합니다. 기존 .env는 덮어쓰지 마세요.
+test -f .env || cp .env.example .env
+```
+
+```powershell
+# Windows PowerShell: .env가 아직 없을 때만 생성
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+```dotenv
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=holylife
+DB_USERNAME=holylife
+DB_PASSWORD=로컬_DB_비밀번호
+JWT_SECRET=openssl_rand_hex_32_출력값
+```
+
+로컬 프로파일로 실행합니다.
+
+```bash
+# macOS / Linux
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+```powershell
+# Windows PowerShell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+JWT 키는 다음 명령으로 생성할 수 있습니다.
+
+```bash
+openssl rand -hex 32
+```
+
+빌드와 패키지 실행이 필요하면 local 프로파일을 명시합니다.
+
+```bash
 ./mvnw clean package -DskipTests
-java -jar target/holylife-0.0.1-SNAPSHOT.jar          # :38081
-
-# 특정 프로파일
-java -jar target/holylife-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
-
-# 개발 서버
-./mvnw spring-boot:run
+java -jar target/holylife-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 ```
 
 - 포트: **38081** (`application.yml`)
-- 프로파일 파일: `application.yml`, `application-dev.yml`, `application-local.yml`
-- 운영 설정: `/opt/holylife/config/application-prod.yml`
+- 로컬 DB/JWT 설정: 프로젝트 루트의 `.env` (Git 미추적)
+- 운영 설정: `/opt/holylife/config/.env`
 
 ### Docker (선택)
 
