@@ -123,18 +123,22 @@ def fetch_bskorea(book_code: str, chapter: int, version: str):
            f"?book={code}&chap={chapter}&version={version}")
     page = http_get(url)
     # 절 번호 span 으로 분할 (마지막 절도 잡히도록 split 사용)
-    parts = re.split(r'<span class="number">(\d+)&nbsp;&nbsp;&nbsp;</span>', page)
+    # 절 번호는 "18-19" 처럼 범위로 표기되기도 한다(개역개정 합절).
+    parts = re.split(r'<span class="number">(\d+)(?:-(\d+))?&nbsp;&nbsp;&nbsp;</span>', page)
     verses = []
-    for i in range(1, len(parts), 2):
+    for i in range(1, len(parts), 3):
         num = int(parts[i])
-        chunk = parts[i + 1]
+        num_end = int(parts[i + 1]) if parts[i + 1] else num
+        chunk = parts[i + 2]
         # 다음 절 span 이전까지만
-        chunk = re.split(r'<span class="number">\d+&nbsp;', chunk)[0]
+        chunk = re.split(r'<span class="number">\d+', chunk)[0]
         # 본문 뒤에 붙는 페이지 UI(버튼/검색영역) 잘라내기
         chunk = re.split(r'<div|</td>|<script', chunk, maxsplit=1)[0]
         text = clean_text(chunk)
         if text:
             verses.append((num, text))
+            if num_end > num:
+                print(f"    · 합절 {num}-{num_end} → {num}절에 통합 저장", flush=True)
     return verses
 
 
@@ -196,6 +200,7 @@ def main():
     ap.add_argument("--version-id", type=int, required=True)
     ap.add_argument("--sleep", type=float, default=1.0)
     ap.add_argument("--book", default=None, help="특정 권만 (예: Gen)")
+    ap.add_argument("--chapter", type=int, default=None, help="특정 장만 (재수집용)")
     ap.add_argument("--retry", type=int, default=3)
     ap.add_argument("--fresh", action="store_true", help="진행 상태 무시하고 처음부터")
     args = ap.parse_args()
@@ -206,10 +211,16 @@ def main():
         with open(progress_path, encoding="utf-8") as f:
             done = set(json.load(f).get("done", []))
 
+    # 특정 권/장만 재수집할 때는 진행 상태를 무시한다.
+    if args.book or args.chapter:
+        done = set()
+
     conn = pymysql.connect(**DB)
     ref = load_ref(conn)
     if args.book:
         ref = [r for r in ref if r[1] == args.book]
+    if args.chapter:
+        ref = [r for r in ref if r[4] == args.chapter]
 
     total = len(ref)
     filled = matched = 0
