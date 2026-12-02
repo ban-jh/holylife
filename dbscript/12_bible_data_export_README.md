@@ -44,7 +44,7 @@ SELECT COUNT(*) FROM bible_versions;    -- 6
 | 표준새번역 | 31,082 | -21 | 합절 23개 + 분절 2개 |
 | NIV | 31,086 | -17 | 사본학적 생략 16절 + 표기 차이 3건 |
 
-상세: `docs/bible-crawl-report.md`
+상세: [`docs/성경크롤링.md`](../docs/성경크롤링.md)
 
 ## 파일 크기
 

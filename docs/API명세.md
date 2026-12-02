@@ -1,7 +1,9 @@
-# API 명세서
+# API 명세
 
-> 최종 갱신: 2026-11-11 · 백엔드 `holylife` (Spring Boot 4.0) 기준
-> 실시간 문서: `http://<host>:38081/swagger-ui.html`
+> 최종 갱신: 2026-12-03 · 기준 커밋 `c8527fd` (dev) · 엔드포인트 **85개**
+> 실시간 문서: `http://<host>:38080/swagger-ui/index.html` (dev 프로파일에서 노출)
+
+**관련 문서**: [문서 인덱스](README.md) · [개요](개요.md) · [화면목록](화면목록.md) · [ERD](erd.md) · [운영매뉴얼](운영매뉴얼.md)
 
 ---
 
@@ -147,6 +149,7 @@
 | GET | `/api/qt-daily` | 오늘 기준 전체 출처 | 로그인 |
 | GET | `/api/qt-daily/by-date?date=YYYY-MM-DD&source=sum` | 특정일 QT | 로그인 |
 | POST · GET | `/api/qt/crawl?source=all&date=YYYY-MM-DD` | **배치 수동 실행** | 로그인 |
+| GET | `/api/qt/batch/monitor` | 배치 실행 이력·상태·소요시간 (배치 모니터 화면) | 로그인 |
 
 **응답 필드**: `qtId`, `qtDate`, `bibleRef`, `title`, `hymnInfo`, `hymnText`, `bibleSectionTitle`, `bibleText`, `prayer`, `source`
 
@@ -311,7 +314,7 @@ GET /api/bible/verses?bookCode=Gen&chapterFrom=1&chapterTo=2&verseFrom=20&verseT
 | 사용자 | 8 |
 | 설교 | 5 |
 | QT | 5 |
-| QT 자동수집 | 5 |
+| QT 자동수집·배치 | 6 |
 | 독서노트 | 5 |
 | 성경 | 2 |
 | P.B.S | 18 |
@@ -319,4 +322,13 @@ GET /api/bible/verses?bookCode=Gen&chapterFrom=1&chapterTo=2&verseFrom=20&verseT
 | 메뉴 | 9 |
 | 공통코드 | 10 |
 | 파일 | 3 |
-| **합계** | **84** |
+| **합계** | **85** |
+
+---
+
+## 12. 관련 문서
+
+- 화면별 API 사용처: [화면목록](화면목록.md)
+- API가 다루는 테이블: [ERD](erd.md)
+- 포트·프로파일·Swagger 노출 정책: [운영매뉴얼](운영매뉴얼.md)
+- 성경 본문 적재·검증: [성경크롤링](성경크롤링.md)

@@ -319,12 +319,13 @@ sudo /opt/holylife/sh/start.sh
 
 | 문서 | 경로 | 내용 |
 |------|------|------|
-| 문서 인덱스 | [`docs/README.md`](docs/README.md) | 최소 문서 세트 안내 |
-| 프로젝트 개요 | [`docs/00-overview.md`](docs/00-overview.md) | 목적·범위·역할·구성도 |
-| 화면 목록 | [`docs/02-screen-list.md`](docs/02-screen-list.md) | 18개 라우트, 권한, 화면-API 매핑 |
-| ERD | [`docs/erd.md`](docs/erd.md) | 22개 테이블 + Batch 6개 |
-| API 명세 | [`docs/06-api-spec.md`](docs/06-api-spec.md) | 84개 엔드포인트 |
-| 운영 매뉴얼 | [`docs/10-operations.md`](docs/10-operations.md) | 배포·배치·백업·장애 대응 |
+| 문서 인덱스 | [`docs/README.md`](docs/README.md) | 문서 목록·읽는 순서 |
+| 프로젝트 개요 | [`docs/개요.md`](docs/개요.md) | 목적·범위·역할·구성·기술 스택 |
+| 화면 목록 | [`docs/화면목록.md`](docs/화면목록.md) | 라우트 22개, 권한, 화면-API 매핑 |
+| ERD | [`docs/erd.md`](docs/erd.md) | 32개 테이블, Mermaid 다이어그램 |
+| API 명세 | [`docs/API명세.md`](docs/API명세.md) | 85개 엔드포인트, CORS |
+| 운영 매뉴얼 | [`docs/운영매뉴얼.md`](docs/운영매뉴얼.md) | 배포·프로파일·배치·백업·장애 대응 |
+| 성경 크롤링 | [`docs/성경크롤링.md`](docs/성경크롤링.md) | 3역본 수집·검증·마이그레이션 |
 
 ## 11. 요구사항
 
