@@ -36,3 +36,8 @@ build/
 .env
 .env.*
 !.env.example
+
+### Python / 크롤링 산출물
+__pycache__/
+*.pyc
+logs/

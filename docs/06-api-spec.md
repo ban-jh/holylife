@@ -21,8 +21,16 @@
 ### CORS (허용 출처)
 | 구분 | Origin |
 |------|--------|
-| 웹 | `http://localhost(:38080)`, `http://192.168.2.15(:38080)`, `http://123.143.232.180(:38080)` |
+| 웹 | `http://localhost(:38080)`, `http://192.168.2.15(:38080)`, `http://123.143.232.180(:38080)`, `http://61.77.22.117:38080` |
+| 서비스 도메인 | `http(s)://holylife.org(:38080)`, `http(s)://www.holylife.org`, `http(s)://*.holylife.org` |
 | 모바일 앱 (Capacitor) | `https://localhost`, `capacitor://localhost`, `ionic://localhost` |
+
+- 도메인 추가는 `app.cors.allowed-origin-patterns`(콤마 구분) 프로퍼티로 재빌드 없이 주입할 수 있습니다.
+  ```yaml
+  app:
+    cors:
+      allowed-origin-patterns: "https://new.example.com,https://www.new.example.com"
+  ```
 
 - `OPTIONS` preflight는 **인증 없이 통과** (`HttpMethod.OPTIONS → permitAll`)
 - 허용 메서드: GET, POST, PUT, DELETE, PATCH, **OPTIONS**

@@ -31,6 +31,10 @@ public class SecurityConfig {
     @Value("${spring.profiles.active:default}")
     private String activeProfile;
 
+    /** 추가 허용 origin(콤마 구분). 도메인 추가 시 재빌드 없이 환경변수로 넣을 수 있다. */
+    @Value("${app.cors.allowed-origin-patterns:}")
+    private String extraOriginPatterns;
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
@@ -69,7 +73,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         // 취약점 #2: CORS 제한 — 특정 origin만 허용
-        config.setAllowedOriginPatterns(List.of(
+        java.util.List<String> patterns = new java.util.ArrayList<>(List.of(
             // 웹 (Nginx / Vite)
             "http://localhost",
             "http://localhost:80",
@@ -79,6 +83,16 @@ public class SecurityConfig {
             "http://123.143.232.180:38080",
             "http://192.168.2.15",
             "http://192.168.2.15:38080",
+            // 서비스 도메인
+            "http://holylife.org",
+            "http://holylife.org:38080",
+            "http://www.holylife.org",
+            "http://www.holylife.org:38080",
+            "https://holylife.org",
+            "https://holylife.org:38080",
+            "https://www.holylife.org",
+            "http://*.holylife.org",
+            "https://*.holylife.org",
             // 모바일 앱 (Capacitor WebView)
             //  - Android: https://localhost (Capacitor 6+ 기본 androidScheme)
             //  - iOS: capacitor://localhost
@@ -88,6 +102,17 @@ public class SecurityConfig {
             "capacitor://localhost",
             "ionic://localhost"
         ));
+
+        // 환경변수/프로퍼티로 추가 origin 주입 (예: APP_CORS_EXTRA=http://new.domain)
+        if (extraOriginPatterns != null && !extraOriginPatterns.isBlank()) {
+            for (String origin : extraOriginPatterns.split(",")) {
+                String trimmed = origin.trim();
+                if (!trimmed.isEmpty()) {
+                    patterns.add(trimmed);
+                }
+            }
+        }
+        config.setAllowedOriginPatterns(patterns);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
