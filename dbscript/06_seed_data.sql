@@ -40,7 +40,7 @@ INSERT INTO common_codes (group_code, code, code_name, sort_order, use_yn) VALUE
 INSERT INTO bible_versions (version_id, version_name, language, use_yn) VALUES
 (1, '개역한글',   'ko', 0),
 (2, '개역개정',   'ko', 1),
-(3, '새번역',     'ko', 1),
+(3, '표준새번역',     'ko', 1),
 (4, '현대인성경', 'ko', 0),
 (5, 'KJV',       'en', 0),
 (6, 'NIV',       'en', 1);

@@ -66,6 +66,21 @@ BOOK_META = {
     "Rev": ("rev", "Revelation"),
 }
 
+BOOK_ORDER = {code: i + 1 for i, code in enumerate(BOOK_META)}
+
+
+def clean_text_en(raw: str) -> str:
+    """영문 본문 정제 — 태그/사전링크만 제거하고 문장부호는 유지한다(주석은 수집하지 않음)."""
+    t = re.sub(r"<a[^>]*>(.*?)</a>", r"\1", raw, flags=re.S | re.I)
+    t = re.sub(r"<br\s*/?>", " ", t, flags=re.I)
+    t = re.sub(r"<[^>]+>", " ", t)
+    t = html.unescape(t)
+    t = t.replace("&nbsp;", " ")
+    t = re.sub(r"\[\d+\]", " ", t)      # 각주 표기 [1]
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
 CONSONANTS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 # 자음 각주: "ㄱ)", "ㄴ)", 또는 단독 "ㄱ"
 RE_CONSONANT_NOTE = re.compile(rf"[{CONSONANTS}]\s*\)")
@@ -106,7 +121,7 @@ def clean_text(raw: str) -> str:
     return t
 
 
-def http_get(url: str) -> str:
+def http_get(url: str, encoding: str = "utf-8") -> str:
     req = urllib.request.Request(url, headers={
         "User-Agent": UA,
         "Accept": "text/html,application/xhtml+xml",
@@ -114,7 +129,7 @@ def http_get(url: str) -> str:
         "Referer": "https://www.bskorea.or.kr/" if "bskorea" in url else "https://www.biblegateway.com/",
     })
     with urllib.request.urlopen(req, timeout=40) as r:
-        return r.read().decode("utf-8", errors="ignore")
+        return r.read().decode(encoding, errors="ignore")
 
 
 def fetch_bskorea(book_code: str, chapter: int, version: str):
@@ -143,35 +158,28 @@ def fetch_bskorea(book_code: str, chapter: int, version: str):
 
 
 def fetch_niv(book_code: str, chapter: int):
-    """biblegateway NIV — 절별 text span 을 모아 가장 긴 본문을 채택한다.
+    """holybible.or.kr NIV — 국내 사이트(VR=NIV, VL=권순번, CN=장, CV=99).
 
-    같은 절 번호 span 이 두 번 나오는 경우가 있다(소제목 h3 + 실제 본문).
-    절 번호별로 가장 긴 텍스트를 쓰면 소제목이 자연히 걸러진다.
+    각 절은 <ol id="b_001"> 안의 <li><font class=tk4l> 로 시작하며,
+    단어 사전 링크(a href=openDict)만 벗겨내고 본문만 저장한다.
+    주석(footnote) 링크는 따라가지 않는다.
     """
-    eng = BOOK_META[book_code][1]
-    q = urllib.parse.quote(f"{eng} {chapter}")
-    url = f"https://www.biblegateway.com/passage/?search={q}&version=NIV"
-    page = http_get(url)
-    body = page.split("passage-text", 1)[-1]
-
-    marks = [(m.start(), int(m.group(1)))
-             for m in re.finditer(r'class="text [A-Za-z0-9]+-\d+-(\d+)"', body)]
-    best = {}
-    for idx, (pos, num) in enumerate(marks):
-        end = marks[idx + 1][0] if idx + 1 < len(marks) else len(body)
-        chunk = body[pos:end]
-        chunk = re.sub(r'^[^>]*>', '', chunk, count=1)
-        chunk = re.split(r'<span id="en-NIV-\d+"', chunk)[0]
-        chunk = re.sub(r"<h3.*?</h3>", " ", chunk, flags=re.S | re.I)
-        chunk = re.sub(r"<sup class='crossreference'.*?</sup>", " ", chunk, flags=re.S | re.I)
-        chunk = re.sub(r"<sup[^>]*>.*?</sup>", " ", chunk, flags=re.S | re.I)
-        text = clean_text(chunk)
-        text = re.sub(rf"^{num}\s+", "", text)
-        text = re.sub(r"^\d+\s+", "", text)          # 장 번호(예: 5 ) 제거
-        text = re.sub(r"\s+span\b.*$", "", text)     # 잔여 마크업 텍스트 제거
-        if text and len(text) > len(best.get(num, "")):
-            best[num] = text
-    return sorted(best.items())
+    vl = BOOK_ORDER[book_code]
+    url = (f"http://www.holybible.or.kr/B_NIV/cgi/bibleftxt.php"
+           f"?VR=NIV&VL={vl}&CN={chapter}&CV=99")
+    page = http_get(url, encoding="euc-kr")
+    i = page.find("<ol")
+    if i < 0:
+        return []
+    body = page[i:]
+    parts = re.split(r"<li>\s*<font class=tk4l>", body)[1:]
+    verses = []
+    for idx, part in enumerate(parts, 1):
+        chunk = re.split(r"<li|</td|<table|<div|</ol", part, maxsplit=1)[0]
+        text = clean_text_en(chunk)
+        if text:
+            verses.append((idx, text))
+    return verses
 
 
 def load_ref(conn):

@@ -38,3 +38,8 @@ build/
 !.env.example
 /.env.example
 /.mcp.json
+
+### Python / 크롤링 산출물
+__pycache__/
+*.pyc
+logs/
