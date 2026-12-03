@@ -585,7 +585,7 @@ QT 자동 수집 배치(`qtCrawlJob`, `qtSumCrawlJob`)의 실행 이력이 저�
 | `BATCH_JOB_EXECUTION_SEQ` | **SEQUENCE** | Job 실행 ID 시퀀스 |
 | `BATCH_STEP_EXECUTION_SEQ` | **SEQUENCE** | Step 실행 ID 시퀀스 |
 
-> ⚠️ Spring Batch 6는 테이블 기반 시퀀스(`BATCH_JOB_SEQ`)가 아니라 **네이티브 `CREATE SEQUENCE`** 를 사용합니다. (`dbscript/batch_schema.sql`)
+> ⚠️ Spring Batch 6는 테이블 기반 시퀀스(`BATCH_JOB_SEQ`)가 아니라 **네이티브 `CREATE SEQUENCE`** 를 사용합니다. (`dbscript/05_schema_batch.sql`)
 
 ```mermaid
 erDiagram

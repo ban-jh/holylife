@@ -1,4 +1,4 @@
-# 12_bible_data_export.sql.gz — 성경 본문 이전용 덤프
+# 11_bible_data_export.sql.gz — 성경 본문 이전용 덤프
 
 holylife의 **성경 본문 3역본**을 다른 서버로 이전할 때 사용하는 TRUNCATE + INSERT 덤프입니다.
 
@@ -13,11 +13,11 @@ holylife의 **성경 본문 3역본**을 다른 서버로 이전할 때 사용�
 ## 복원 절차
 
 ```bash
-gunzip -c dbscript/12_bible_data_export.sql.gz \
+gunzip -c dbscript/11_bible_data_export.sql.gz \
   | mysql --default-character-set=utf8mb4 -u <user> -p holylife
 ```
 
-기존 본문은 TRUNCATE 후 삽입됩니다. 스키마는 `dbscript/01~07` 로 먼저 생성되어 있어야 합니다.
+기존 본문은 TRUNCATE 후 삽입됩니다. 스키마는 `dbscript/00_README.md` 의 실행 순서(02~09)로 먼저 생성되어 있어야 합니다.
 
 ## 확인
 

@@ -146,29 +146,33 @@ MariaDB `holylife` 스키마. 스키마 스크립트는 `dbscript/` 참고.
 
 | 파일 | 내용 |
 |------|------|
-| `00_README.sql` | 스키마 개요 |
+| `00_README.md` | 스크립트 실행 순서·검증 상태 |
 | `01_schema_drop.sql` | 테이블 삭제 (선택) |
 | `02_schema_system.sql` | 시스템 (users, roles, menus, permissions, codes) |
 | `03_schema_content.sql` | 콘텐츠 (sermons, qts, qt_daily, reading_notes, pbs_*) |
 | `04_schema_bible.sql` | 성경 (bible_versions, bible_books) |
-| `05_schema_batch.sql` | Spring Batch 메타 |
+| `05_schema_batch.sql` | Spring Batch 메타 + 네이티브 SEQUENCE |
 | `06_seed_data.sql` | 초기 데이터 |
-| `07_indexes.sql` | 인덱스 |
-| `batch_schema.sql` | Batch 6 공식 스키마 (네이티브 SEQUENCE) |
-| `pbs_schema.sql` | P.B.S 폴더/페이지/참고자료 |
+| `07_indexes.sql` | 추가 인덱스 (선택) |
+| `08_batch_monitor.sql` | 배치 모니터 메뉴·권한 |
+| `09_bible_verse_ref.sql` | 성경 기준표 (1,189장) |
+| `10_data_export.sql.gz` | 업무 데이터 이전 덤프 (20개 테이블) |
+| `11_bible_data_export.sql.gz` | 성경 3역본 이전 덤프 (93,256절) |
+| `migrations/` | 이미 적용된 일회성 마이그레이션 이력 |
 
 DB 초기 구성 (신규 환경):
 
 ```bash
 cd dbscript
-for f in 01_schema_drop.sql 02_schema_system.sql 03_schema_content.sql \
-         04_schema_bible.sql 05_schema_batch.sql 06_seed_data.sql 07_indexes.sql; do
+for f in 02_schema_system.sql 03_schema_content.sql 04_schema_bible.sql \
+         05_schema_batch.sql 06_seed_data.sql 07_indexes.sql \
+         08_batch_monitor.sql 09_bible_verse_ref.sql; do
   mysql --default-character-set=utf8mb4 -u shaloman -p holylife < "$f"
 done
 ```
 
 > ⚠️ `mysql` 클라이언트는 `--default-character-set=utf8mb4`를 반드시 지정해야 합니다. (미지정 시 이모지 아이콘 INSERT에서 `Incorrect string value` 오류)
-> 위 7개 스크립트는 신규 DB에서 순차 실행 검증 완료 (테이블 28개 + 시퀀스 3개 생성)
+> 위 스크립트는 신규 DB(`hl_schema_test`)에서 순차 실행해 **운영 DB와 테이블 32개·컬럼·인덱스 전체 일치**를 검증했습니다.
 
 **콘텐츠**
 - `users`, `roles`, `user_roles`, `permissions`, `menus`, `group_codes`, `common_codes`
@@ -192,7 +196,7 @@ done
 
 > ⚠️ **Spring Batch 6 주의**
 > - 기본 JobRepository가 인메모리(Resourceless)이므로 `BatchConfig`에서 **JDBC JobRepository를 `@Primary`로 명시**해야 실행 이력이 남습니다.
-> - 시퀀스는 **테이블이 아니라 네이티브 `SEQUENCE` 객체**입니다. (`dbscript/batch_schema.sql`)
+> - 시퀀스는 **테이블이 아니라 네이티브 `SEQUENCE` 객체**입니다. (`dbscript/05_schema_batch.sql`)
 
 ---
 
