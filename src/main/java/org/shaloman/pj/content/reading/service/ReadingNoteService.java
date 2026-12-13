@@ -52,6 +52,10 @@ public class ReadingNoteService {
         ReadingNote readingNote = new ReadingNote();
         readingNote.setUserId(1L);
         applyRequestFields(readingNote, request);
+        // status: 요청값이 없으면 발행(PUBLISHED)
+        if (readingNote.getStatus() == null || readingNote.getStatus().isEmpty()) {
+            readingNote.setStatus("PUBLISHED");
+        }
         readingNoteMapper.insert(readingNote);
         return readingNoteMapper.findById(readingNote.getReadingId());
     }
@@ -107,6 +111,10 @@ public class ReadingNoteService {
         if (coverUrl != null) readingNote.setCoverImage(coverUrl.toString());
         Object summary = request.get("summary");
         if (summary != null) readingNote.setSummary(summary.toString());
+        Object status = request.get("status");
+        if (status != null && !status.toString().isEmpty()) {
+            readingNote.setStatus(status.toString().toUpperCase());
+        }
         Object impression = request.get("impression");
         if (impression != null) readingNote.setImpression(impression.toString());
     }

@@ -41,6 +41,9 @@ public class ReadingNote {
     /** 감상 */
     private String impression;
 
+    /** 문서 상태 (DRAFT: 임시저장, PUBLISHED: 발행) */
+    private String status;
+
     /** 생성일시 */
     private LocalDateTime createdAt;
 

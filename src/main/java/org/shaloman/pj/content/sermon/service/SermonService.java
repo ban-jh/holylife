@@ -50,8 +50,11 @@ public class SermonService {
     public Sermon createSermon(Map<String, Object> request) {
         Sermon sermon = new Sermon();
         sermon.setUserId(1L);
-        sermon.setStatus("DRAFT");
         applyRequestFields(sermon, request);
+        // status: 요청값 우선, 없으면 발행(PUBLISHED)
+        if (sermon.getStatus() == null || sermon.getStatus().isEmpty()) {
+            sermon.setStatus("PUBLISHED");
+        }
         sermonMapper.insert(sermon);
         return sermonMapper.findById(sermon.getSermonId());
     }
@@ -100,5 +103,9 @@ public class SermonService {
         if (bibleRef != null) sermon.setBibleRef(bibleRef.toString());
         Object content = request.get("content");
         if (content != null) sermon.setContent(content.toString());
+        Object status = request.get("status");
+        if (status != null && !status.toString().isEmpty()) {
+            sermon.setStatus(status.toString().toUpperCase());
+        }
     }
 }

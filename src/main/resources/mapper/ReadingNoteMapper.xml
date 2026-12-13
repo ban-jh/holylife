@@ -15,6 +15,7 @@
         <result property="coverImage" column="cover_image"/>
         <result property="summary" column="summary"/>
         <result property="impression" column="impression"/>
+        <result property="status" column="status"/>
         <result property="createdAt" column="created_at"/>
         <result property="updatedAt" column="updated_at"/>
     </resultMap>
@@ -22,7 +23,7 @@
     <!-- 공통 컬럼 -->
     <sql id="commonColumns">
         reading_id, user_id, book_title, read_date, author, translator, toc,
-        cover_image, summary, impression, created_at, updated_at
+        cover_image, summary, impression, status, created_at, updated_at
     </sql>
 
     <!-- 전체 조회 (독서 날짜 내림차순) -->
@@ -44,10 +45,10 @@
             useGeneratedKeys="true" keyProperty="readingId">
         INSERT INTO reading_notes (
             user_id, book_title, read_date, author, translator, toc,
-            cover_image, summary, impression
+            cover_image, summary, impression, status
         ) VALUES (
             #{userId}, #{bookTitle}, #{readDate}, #{author}, #{translator}, #{toc},
-            #{coverImage}, #{summary}, #{impression}
+            #{coverImage}, #{summary}, #{impression}, #{status}
         )
     </insert>
 
@@ -64,6 +65,7 @@
             <if test="coverImage != null">cover_image = #{coverImage},</if>
             <if test="summary != null">summary = #{summary},</if>
             <if test="impression != null">impression = #{impression},</if>
+            <if test="status != null">status = #{status},</if>
             updated_at = NOW()
         </set>
         WHERE reading_id = #{readingId}

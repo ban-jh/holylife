@@ -64,7 +64,13 @@ public class QtService {
         } else {
             qt.setVisibility("PUBLIC");
         }
+        // status: 요청값 우선, 없으면 발행(PUBLISHED)
+        Object statusObj = request.get("status");
+        qt.setStatus(statusObj != null && !statusObj.toString().isEmpty()
+                ? statusObj.toString().toUpperCase() : "PUBLISHED");
         applyRequestFields(qt, request);
+        // applyRequestFields가 status를 덮어쓰지 않도록 생성 시 기본값 유지
+        if (qt.getStatus() == null || qt.getStatus().isEmpty()) qt.setStatus("PUBLISHED");
         qtMapper.insert(qt);
         return qtMapper.findById(qt.getQtId());
     }
@@ -116,6 +122,10 @@ public class QtService {
         Object visibility = request.get("visibility");
         if (visibility != null && !visibility.toString().isEmpty()) {
             qt.setVisibility(visibility.toString());
+        }
+        Object status = request.get("status");
+        if (status != null && !status.toString().isEmpty()) {
+            qt.setStatus(status.toString().toUpperCase());
         }
         Object userId = request.get("userId");
         if (userId != null) {
