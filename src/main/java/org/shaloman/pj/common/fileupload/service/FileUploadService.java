@@ -8,6 +8,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -68,16 +71,21 @@ public class FileUploadService {
         // 취약점 #4: 경로 순회(Path Traversal) 방지 — category 검증
         validateCategory(category);
 
-        // 업로드 디렉토리 생성
-        Path uploadDir = Paths.get(config.getPath(), category);
+        // 날짜별 디렉토리 (KST 기준 yyyy/MM/dd) — 파일이 한 디렉토리에 몰리지 않도록 분산
+        String datePath = LocalDate.now(ZoneId.of("Asia/Seoul"))
+                .format(DateTimeFormatter.ofPattern("yyyy/MM/dd"));
+
+        // 업로드 디렉토리 생성: {base}/{category}/{yyyy}/{MM}/{dd}
+        Path uploadDir = Paths.get(config.getPath(), category, datePath).normalize();
         try {
             Files.createDirectories(uploadDir);
         } catch (IOException e) {
             throw new IllegalStateException("업로드 디렉토리 생성 실패: " + uploadDir, e);
         }
 
-        // 저장 파일명: UUID-원본파일명
-        String savedFileName = UUID.randomUUID().toString() + "-" + originalFilename;
+        // 저장 파일명: UUID-원본파일명 (원본 파일명에서 경로 문자 제거)
+        String safeName = originalFilename.replaceAll("[\\\\/:*?\"<>|]", "_");
+        String savedFileName = UUID.randomUUID().toString() + "-" + safeName;
         Path targetPath = uploadDir.resolve(savedFileName).normalize();
 
         // 취약점 #4: 최종 파일 경로가 업로드 기준 디렉토리 내부인지 확인
@@ -92,8 +100,8 @@ public class FileUploadService {
             throw new IllegalStateException("파일 저장 실패: " + targetPath, e);
         }
 
-        // 결과 반환
-        String url = config.getUrlPrefix() + "/" + category + "/" + savedFileName;
+        // 결과 반환 — URL에도 날짜 경로를 그대로 반영
+        String url = config.getUrlPrefix() + "/" + category + "/" + datePath + "/" + savedFileName;
         Map<String, String> result = new HashMap<>();
         result.put("url", url);
         result.put("fileName", originalFilename);
